@@ -58,8 +58,8 @@ def init_portal(app, data_dir):
 
     lock = Lock()
     failed_logins = deque()
-    pages = {"index", "general_ledger", "portal_settings", "download_backup"}
-    destinations = {"general_ledger", "portal_settings"}
+    pages = {"index", "general_ledger", "portal_settings", "download_backup", "accounting_view"}
+    destinations = {"general_ledger", "portal_settings", "accounting_view"}
 
     def csrf_token():
         if "csrf" not in session:

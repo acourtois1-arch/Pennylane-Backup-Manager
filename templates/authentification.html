@@ -1,12 +1,7 @@
 {% extends "portal_base.html" %}
 {% block title %}Authentification{% endblock %}
 {% block content %}
-    <nav aria-label="Navigation principale">
-        <a href="{{ url_for('index') }}">Sauvegardes</a>
-        <a href="{{ url_for('general_ledger') }}">Grand livre</a>
-        {% include "_portal_logout.html" %}
-    </nav>
-    <h1>Authentification</h1>
+    <h1 style="margin-top: 1.25rem;">Authentification</h1>
     <p>Portail <strong>{{ "activé" if portal_enabled else "désactivé" }}</strong></p>
     {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
     <section class="card">

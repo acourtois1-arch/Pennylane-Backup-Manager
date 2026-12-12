@@ -1,0 +1,28 @@
+<style>
+    .app-navigation { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-bottom: 1px solid var(--border); }
+    .app-navigation nav, .accounting-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .65rem; margin: 0; }
+    .app-navigation nav a, .accounting-navigation a, .app-options summary {
+        display: block; color: var(--muted-strong); text-decoration: none; font-weight: 500;
+        font-size: .925rem; padding: .65rem .5rem; border-bottom: 2px solid transparent;
+    }
+    .app-navigation a[aria-current], .accounting-navigation a[aria-current], .app-options summary.active {
+        color: var(--accent-text); border-bottom-color: var(--accent); font-weight: 650;
+    }
+    .app-navigation nav a:hover, .accounting-navigation a:hover, .app-options summary:hover { color: var(--accent-text); }
+    .accounting-navigation { margin: .45rem 0 1.15rem; }
+    .app-options { position: relative; }
+    .app-options summary { display: list-item; cursor: pointer; white-space: nowrap; }
+    .app-options-items {
+        position: absolute; z-index: 3; right: 0; top: calc(100% + .35rem); min-width: 11rem;
+        display: grid; gap: .15rem; padding: .35rem; background: var(--surface);
+        border: 1px solid var(--border); border-radius: .55rem;
+        box-shadow: 0 .45rem 1.4rem #02061726;
+    }
+    .app-options-items form { display: block; margin: 0; }
+    .app-options-items a, .app-options-items button {
+        display: block; width: 100%; box-sizing: border-box; text-align: left;
+        padding: .5rem .65rem; color: var(--text); border: 0; border-radius: .3rem;
+        background: transparent; font: inherit; font-size: .875rem; text-decoration: none;
+    }
+    .app-options-items a:hover, .app-options-items button:hover { background: var(--background); }
+</style>

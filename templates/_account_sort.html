@@ -1,0 +1,5 @@
+    const accountCodes = new Intl.Collator('fr', {numeric: false, sensitivity: 'base'});
+
+    function compareAccountCodes(first, second) {
+        return accountCodes.compare(String(first ?? ''), String(second ?? ''));
+    }

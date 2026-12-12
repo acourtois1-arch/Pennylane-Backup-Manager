@@ -1,0 +1,14 @@
+<div class="app-navigation">
+    <nav aria-label="Navigation principale">
+        <a href="{{ url_for('index') }}"{% if request.endpoint == 'index' %} aria-current="page"{% endif %}>Sauvegardes</a>
+        <a href="{{ url_for('accounting_view') }}"{% if request.endpoint in ['accounting_view', 'general_ledger'] %} aria-current="true"{% endif %}>Comptabilité</a>
+    </nav>
+    <details class="app-options">
+        <summary{% if request.endpoint == 'portal_settings' %} class="active"{% endif %}>Options</summary>
+        <div class="app-options-items">
+            <a href="{{ url_for('portal_settings') }}"{% if request.endpoint == 'portal_settings' %} aria-current="page"{% endif %}>Authentification</a>
+            {% include "_theme_toggle.html" %}
+            {% include "_portal_logout.html" %}
+        </div>
+    </details>
+</div>

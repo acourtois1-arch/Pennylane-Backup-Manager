@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}{% endblock %} · Pennylane Backup Manager</title>
     {% include "_theme.html" %}
+    {% include "_app_navigation_styles.html" %}
     <style>
         :root { font-family: system-ui, sans-serif; background: var(--background); color: var(--text); }
-        body { margin: 0; padding: clamp(1rem, 4vw, 2.5rem); }
+        body { margin: 0; padding: clamp(1rem, 3vw, 2rem); }
         main { max-width: 33rem; margin: auto; }
-        nav { display: flex; flex-wrap: wrap; gap: .85rem; align-items: center; margin-bottom: 1.25rem; }
         .theme-tools { display: flex; justify-content: flex-end; margin-bottom: .85rem; }
         h1 { margin: 0 0 .45rem; color: var(--accent-text); font-size: 1.65rem; }
         h2 { margin: 0 0 .75rem; font-size: 1.15rem; }
@@ -17,7 +17,6 @@
         a { color: var(--accent-text); }
         .card { margin-top: 1rem; padding: 1.25rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--surface); }
         form { display: grid; gap: .9rem; }
-        nav form { display: inline; }
         label { display: grid; gap: .3rem; font-size: .9rem; }
         input, button { font: inherit; color: inherit; padding: .6rem .75rem; border: 1px solid var(--border-emphasis); border-radius: .45rem; background: var(--background); }
         button { cursor: pointer; justify-self: start; font-weight: 600; }
@@ -27,10 +26,15 @@
         .muted { color: var(--muted-strong); }
         .error { color: var(--danger-soft-text); }
     </style>
+    {% block head %}{% endblock %}
 </head>
 <body>
 <main>
-    <div class="theme-tools">{% include "_theme_toggle.html" %}</div>
+    {% if request.endpoint == 'portal_login' %}
+        <div class="theme-tools">{% include "_theme_toggle.html" %}</div>
+    {% else %}
+        {% include "_app_navigation.html" %}
+    {% endif %}
     {% block content %}{% endblock %}
 </main>
 </body>

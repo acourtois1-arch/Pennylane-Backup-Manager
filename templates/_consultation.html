@@ -1,0 +1,19 @@
+    function consultationSource(response) {
+        const fetched = new Date(response.headers.get('X-Pennylane-Fetched-At') || '');
+        const time = Number.isNaN(fetched.getTime()) ? '' : fetched.toLocaleTimeString('fr-FR');
+        const source = response.headers.get('X-Pennylane-Cache') === 'HIT' ? 'En cache' : 'Pennylane';
+        return time ? source + ' · récupéré à ' + time : source;
+    }
+
+    function keepConsultationPeriod(start, end) {
+        const url = new URL(location.href);
+        url.searchParams.set('debut', start);
+        url.searchParams.set('fin', end);
+        history.replaceState(null, '', url);
+        for (const link of document.querySelectorAll('.accounting-navigation a')) {
+            const target = new URL(link.href);
+            target.searchParams.set('debut', start);
+            target.searchParams.set('fin', end);
+            link.href = target;
+        }
+    }

@@ -1,0 +1,17 @@
+{% set accounting_tabs = [
+    ('balance', 'Balance générale'),
+    ('grand_livre', 'Grand livre'),
+    ('journaux', 'Journaux'),
+    ('comptes', 'Plan comptable'),
+    ('exercices', 'Exercices'),
+] %}
+<nav class="accounting-navigation" aria-label="Vues comptables">
+    {% for key, label in accounting_tabs %}
+        {% if key == 'grand_livre' %}
+            {% set tab_url = url_for('general_ledger', debut=start_date, fin=end_date) %}
+        {% else %}
+            {% set tab_url = url_for('accounting_view', vue=key, debut=start_date, fin=end_date) %}
+        {% endif %}
+        <a href="{{ tab_url }}"{% if accounting_tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+</nav>
