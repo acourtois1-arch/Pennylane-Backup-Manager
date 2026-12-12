@@ -60,9 +60,12 @@
         <div class="header">
             <div>
                 <h1>Pennylane Backup Manager</h1>
-                <p class="subtitle">Extraction API V2, archivage PDF/JSON et transfert SFTP</p>
+                <p class="subtitle">Sauvegardes Pennylane</p>
             </div>
-            <button id="btn-backup" class="btn-primary" onclick="startBackup(null)">Sauvegarde courante</button>
+            <nav class="file-actions" aria-label="Navigation principale">
+                <a class="btn-outline" href="{{ url_for('general_ledger') }}">Grand livre</a>
+                <button id="btn-backup" class="btn-primary" onclick="startBackup(null)">Sauvegarde courante</button>
+            </nav>
         </div>
 
         <div id="status-box" class="card hidden">

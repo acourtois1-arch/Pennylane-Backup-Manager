@@ -39,6 +39,19 @@ def related_id(record, key):
     return (record.get(key) or {}).get("id") or record.get(f"{key}_id")
 
 
+def journal_details(record, journals, fallback=None):
+    fallback = fallback or {}
+    journal_id = related_id(record, "journal") or related_id(fallback, "journal")
+    journal = journals.get(journal_id, {})
+    reference = record.get("journal") or {}
+    fallback_reference = fallback.get("journal") or {}
+    return {
+        "Journal": journal.get("code") or reference.get("code") or fallback_reference.get("code"),
+        "Libellé du journal": journal.get("label") or reference.get("label") or fallback_reference.get("label"),
+        "ID journal": journal_id,
+    }
+
+
 def build_general_ledger(lines, entries, accounts, journals):
     by_entry = {record["id"]: record for record in entries}
     by_account = {record["id"]: record for record in accounts}
@@ -50,25 +63,64 @@ def build_general_ledger(lines, entries, accounts, journals):
         account_id = related_id(line, "ledger_account")
         account_ref = line.get("ledger_account") or {}
         account = by_account.get(account_id, {})
-        journal_id = related_id(line, "journal") or related_id(entry, "journal")
-        journal_ref = line.get("journal") or entry.get("journal") or {}
-        journal = by_journal.get(journal_id, {})
+        journal = journal_details(line, by_journal, fallback=entry)
         row = (
-            account.get("number") or account_ref.get("number"), account.get("label"),
+            account_ref.get("number") or account.get("number"),
+            account.get("label") or account_ref.get("label"),
             line.get("date") or entry.get("date"),
-            journal.get("code") or journal_ref.get("code"), journal.get("label"),
+            journal["Journal"], journal["Libellé du journal"],
             entry.get("piece_number") or entry.get("invoice_number"),
             line.get("label") or entry.get("label"),
             line.get("debit"), line.get("credit"),
             line.get("currency") or entry.get("currency"),
-            entry_id, line.get("id"), account_id, journal_id,
+            entry_id, line.get("id"), account_id, journal["ID journal"],
         )
         rows.append(dict(zip(LEDGER_COLUMNS, row)))
     rows.sort(key=lambda row: (
         str(row["Compte"] or ""), str(row["Date"] or ""),
-        row["ID écriture"] or 0, row["ID ligne"] or 0,
+        int(row["ID écriture"] or 0), int(row["ID ligne"] or 0),
     ))
     return rows
+
+
+def accounting_tables(datasets):
+    ledger = datasets.get("grand_livre")
+    if ledger is None:
+        return datasets
+
+    by_line = {row["ID ligne"]: row for row in ledger}
+    by_journal = {record["id"]: record for record in datasets["journals"]}
+    accounts_by_entry = {}
+    for row in ledger:
+        number = row["Compte"]
+        label = row["Libellé du compte"]
+        account = " – ".join(str(value) for value in (number, label) if value)
+        if not account and row["ID compte"]:
+            account = f"ID {row['ID compte']}"
+        if account:
+            accounts_by_entry.setdefault(row["ID écriture"], set()).add(account)
+
+    line_fields = (
+        "Compte", "Libellé du compte", "Journal", "Libellé du journal", "Pièce",
+    )
+    return {
+        **datasets,
+        "ledger_entry_lines": [
+            {
+                **{field: by_line.get(line["id"], {}).get(field) for field in line_fields},
+                **line,
+            }
+            for line in datasets["ledger_entry_lines"]
+        ],
+        "ledger_entries": [
+            {
+                **journal_details(entry, by_journal),
+                "Comptes mouvementés": ", ".join(sorted(accounts_by_entry.get(entry["id"], ()))),
+                **entry,
+            }
+            for entry in datasets["ledger_entries"]
+        ],
+    }
 
 
 def flatten_record(record, prefix=""):
@@ -108,6 +160,7 @@ def write_tabular_exports(directory, datasets, include_csv, include_xlsx):
     if not (include_csv or include_xlsx):
         return
 
+    datasets = accounting_tables(datasets)
     directory = Path(directory)
     csv_directory = directory / "csv"
     if include_csv:

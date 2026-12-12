@@ -6,7 +6,7 @@ import json
 import time
 import shutil
 import threading
-from datetime import datetime
+from datetime import date, datetime
 import requests
 import paramiko
 from flask import Flask, render_template, request, jsonify, send_from_directory
@@ -94,10 +94,30 @@ def cleanup_old_backups(retention_count):
     except Exception as e:
         log_msg(f"Avertissement rotation archives : {e}")
 
-def fetch_all_paginated(endpoint, headers):
+class PennylaneRequestError(RuntimeError):
+    def __init__(self, endpoint, status_code):
+        self.status_code = status_code
+        scopes = {
+            "ledger_entry_lines": "ledger_entries",
+            "ledger_entries": "ledger_entries",
+            "ledger_accounts": "ledger_accounts",
+            "journals": "journals",
+        }
+        hint = ""
+        if status_code == 403:
+            scope = scopes.get(endpoint)
+            hint = f" Vérifiez le droit {scope}:readonly du jeton." if scope else " Vérifiez les droits en lecture du jeton."
+        elif status_code == 401:
+            hint = " Vérifiez le jeton Pennylane enregistré."
+        super().__init__(f"{endpoint} : erreur Pennylane HTTP {status_code}.{hint}")
+
+
+def fetch_all_paginated(endpoint, headers, *, filters=None, on_rate_limit=None):
     url = f"https://app.pennylane.com/api/external/v2/{endpoint}"
     items = []
-    params = {"limit": 100}
+    params = {"limit": 1000 if endpoint == "ledger_accounts" else 100}
+    if filters:
+        params["filter"] = json.dumps(filters, separators=(",", ":"))
     seen_cursors = set()
     retries = 0
 
@@ -111,15 +131,18 @@ def fetch_all_paginated(endpoint, headers):
             retries += 1
             retry_after = resp.headers.get("Retry-After", "")
             delay = min(60, max(1, int(retry_after))) if retry_after.isascii() and retry_after.isdigit() else 5
-            log_msg(f"Limite API Pennylane sur {endpoint}, nouvel essai dans {delay} s.")
+            if on_rate_limit:
+                on_rate_limit(f"Limite API Pennylane sur {endpoint}, nouvel essai dans {delay} s.")
             time.sleep(delay)
             continue
         if resp.status_code != 200:
-            hint = " Vérifiez les droits en lecture du jeton." if resp.status_code == 403 else ""
-            raise RuntimeError(f"{endpoint} : erreur Pennylane HTTP {resp.status_code}.{hint}")
+            raise PennylaneRequestError(endpoint, resp.status_code)
 
         retries = 0
-        data = resp.json()
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise RuntimeError(f"{endpoint} : Pennylane n'a pas renvoyé du JSON.") from exc
         batch = data.get("items") if isinstance(data, dict) else None
         if not isinstance(batch, list) or not isinstance(data.get("has_more"), bool):
             raise RuntimeError(f"{endpoint} : réponse de pagination Pennylane inattendue.")
@@ -293,7 +316,7 @@ def collect_backup_data(config, headers, fiscal_year, archived_years):
     for position, endpoint in enumerate(endpoints):
         backup_status["progress"] = 10 + 70 * position // len(endpoints)
         log_msg(f"Extraction : {TABLE_NAMES[endpoint]}...")
-        datasets[endpoint] = fetch_all_paginated(endpoint, headers)
+        datasets[endpoint] = fetch_all_paginated(endpoint, headers, on_rate_limit=log_msg)
 
     if config["export_general_ledger"]:
         datasets["grand_livre"] = build_general_ledger(
@@ -370,6 +393,59 @@ def index():
     current_year = datetime.now().year
     years = list(range(current_year, current_year - 7, -1))
     return render_template("index.html", config=config, files=files, next_run=next_run, years=years)
+
+@app.get("/grand-livre")
+def general_ledger():
+    today = datetime.now(scheduler.timezone).date()
+    return render_template("grand_livre.html", start_date=today.replace(month=1, day=1), end_date=today)
+
+
+@app.get("/api/grand-livre")
+def general_ledger_data():
+    response_headers = {"Cache-Control": "no-store"}
+    try:
+        start_date = date.fromisoformat(request.args.get("debut", ""))
+        end_date = date.fromisoformat(request.args.get("fin", ""))
+        if start_date > end_date:
+            raise ValueError
+    except ValueError:
+        return {"error": "Choisissez une période valide."}, 400, response_headers
+
+    token = load_config()["api_token"].strip()
+    if not token:
+        return {"error": "Enregistrez le jeton API dans Sauvegardes."}, 400, response_headers
+
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    filters = [
+        {"field": "date", "operator": "gteq", "value": start_date.isoformat()},
+        {"field": "date", "operator": "lteq", "value": end_date.isoformat()},
+    ]
+    warnings = []
+    try:
+        lines = fetch_all_paginated("ledger_entry_lines", headers, filters=filters)
+        if not lines:
+            return {"rows": [], "warnings": []}, 200, response_headers
+        entries = fetch_all_paginated("ledger_entries", headers, filters=filters)
+        catalogs = {}
+        for endpoint in ("ledger_accounts", "journals"):
+            try:
+                catalogs[endpoint] = fetch_all_paginated(endpoint, headers)
+            except PennylaneRequestError as exc:
+                if exc.status_code != 403:
+                    raise
+                catalogs[endpoint] = []
+                warnings.append(str(exc))
+        rows = build_general_ledger(lines, entries, catalogs["ledger_accounts"], catalogs["journals"])
+    except RuntimeError as exc:
+        return {"error": str(exc)}, 502, response_headers
+
+    # Les identifiants int64 doivent rester exacts dans les navigateurs.
+    for row in rows:
+        for field in ("ID écriture", "ID ligne", "ID compte", "ID journal"):
+            if row[field] is not None:
+                row[field] = str(row[field])
+    return {"rows": rows, "warnings": warnings}, 200, response_headers
+
 
 @app.route("/save-config", methods=["POST"])
 def update_config():

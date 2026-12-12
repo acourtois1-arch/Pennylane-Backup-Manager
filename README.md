@@ -37,6 +37,14 @@ Les transactions bancaires comptabilisées et non archivées sont récupérées 
 
 Les mêmes filtres par année civile s’appliquent aux données datées dans tous les formats. En cas d’erreur d’extraction API, le journal indique le jeu de données concerné et l’année reste disponible pour retenter l’archivage.
 
+## Consulter le grand livre
+
+Ouvrez **Grand livre** dans l'application, choisissez les dates et cliquez sur **Charger depuis Pennylane**. Filtrez les lignes par compte ou par journal et recherchez un libellé, une pièce ou un numéro d'écriture. Cliquez sur la référence pour ouvrir les lignes de l'écriture chargées sur la période. La consultation interroge le dossier associé au jeton enregistré et reste disponible pour les années archivées.
+
+Le droit `ledger_entries:readonly` est nécessaire. Pour afficher les libellés de comptes et les codes et libellés de journaux, ajoutez `ledger_accounts:readonly` et `journals:readonly`. Si l'un de ces deux droits manque, la consultation indique le droit à vérifier et affiche les références disponibles.
+
+L'option **Inclure le grand livre** dans les sauvegardes ajoute également les colonnes du compte et du journal aux CSV et onglets Excel des lignes d'écritures. Les écritures détaillent leur journal et la liste des comptes mouvementés. Les fichiers JSON bruts restent disponibles.
+
 ## Sécurité et persistance
 
 * Toutes vos configurations (`config.json`) et vos archives (`.zip`) sont stockées localement dans le dossier `./data`, ignoré par Git.
