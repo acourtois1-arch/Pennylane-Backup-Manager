@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Pennylane Backup Manager</title>
     {% include "_theme.html" %}
+    {% include "_app_navigation_styles.html" %}
     <style>
-        body { font-family: system-ui, -apple-system, sans-serif; background-color: var(--background); color: var(--text); margin: 0; padding: 2rem; }
+        body { font-family: system-ui, -apple-system, sans-serif; background-color: var(--background); color: var(--text); margin: 0; padding: clamp(1rem, 3vw, 2rem); }
         .container { max-width: 850px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem; }
-        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 1rem; flex-wrap: wrap; gap: 1rem; }
+        .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
         h1 { color: var(--accent); margin: 0; font-size: 1.5rem; }
         h2 { margin-top: 0; font-size: 1.15rem; color: var(--heading); }
         .subtitle { color: var(--muted); font-size: 0.875rem; margin: 0.25rem 0 0 0; }
@@ -59,19 +60,10 @@
 </head>
 <body>
     <div class="container">
+        {% include "_app_navigation.html" %}
         <div class="header">
-            <div>
-                <h1>Pennylane Backup Manager</h1>
-                <p class="subtitle">Sauvegardes Pennylane</p>
-            </div>
-            <nav class="file-actions" aria-label="Navigation principale">
-                <a class="btn-outline" href="{{ url_for('general_ledger') }}">Grand livre</a>
-                <a class="btn-outline" href="{{ url_for('accounting_view') }}">Comptabilité</a>
-                <a class="btn-outline" href="{{ url_for('portal_settings') }}">Authentification</a>
-                {% include "_portal_logout.html" %}
-                {% include "_theme_toggle.html" %}
-                <button id="btn-backup" class="btn-primary" onclick="startBackup(null)">Sauvegarde courante</button>
-            </nav>
+            <h1>Sauvegardes</h1>
+            <button id="btn-backup" class="btn-primary" onclick="startBackup(null)">Sauvegarde courante</button>
         </div>
 
         <div id="status-box" class="card hidden">

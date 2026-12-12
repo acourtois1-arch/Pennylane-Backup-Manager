@@ -12,12 +12,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Grand livre · Pennylane Backup Manager</title>
     {% include "_theme.html" %}
+    {% include "_app_navigation_styles.html" %}
     <style>
         :root { font-family: system-ui, sans-serif; background: var(--background); color: var(--text); }
         body { margin: 0; padding: clamp(1rem, 3vw, 2rem); }
         main { max-width: 90rem; margin: auto; }
-        header, .filters, .pager { display: flex; align-items: end; gap: .85rem; flex-wrap: wrap; }
-        header { justify-content: space-between; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
+        .filters, .pager { display: flex; align-items: end; gap: .85rem; flex-wrap: wrap; }
         h1 { margin: 0; color: var(--accent); font-size: 1.6rem; }
         h2 { margin: 0; font-size: 1.15rem; }
         a { color: var(--accent-text); }
@@ -54,16 +54,10 @@
 </head>
 <body>
 <main>
-    <header>
-        <h1>Grand livre</h1>
-        <nav class="filters" aria-label="Navigation principale">
-            <a href="{{ url_for('index') }}">Sauvegardes</a>
-            <a href="{{ url_for('accounting_view') }}">Comptabilité</a>
-            <a href="{{ url_for('portal_settings') }}">Authentification</a>
-            {% include "_portal_logout.html" %}
-            {% include "_theme_toggle.html" %}
-        </nav>
-    </header>
+    {% include "_app_navigation.html" %}
+    {% set accounting_tab = 'grand_livre' %}
+    {% include "_accounting_navigation.html" %}
+    <h1>Grand livre</h1>
 
     <section class="card" aria-label="Période comptable">
         <form id="period" class="filters">
@@ -139,6 +133,7 @@
 
 <script>
     {% include "_portal_fetch.html" %}
+    {% include "_account_sort.html" %}
     const element = id => document.getElementById(id);
     const pageSize = 100;
     const pageLabels = document.querySelectorAll('.pager [data-page]');
@@ -197,7 +192,8 @@
                 if (key) options.set(key, [groupName(row, group), row[group.label]].filter(Boolean).join(' – '));
             }
             group.select.length = 1;
-            for (const [key, title] of [...options].sort((a, b) => a[1].localeCompare(b[1], 'fr'))) {
+            for (const [key, title] of [...options].sort((a, b) => group.byCode
+                ? compareAccountCodes(a[1], b[1]) : a[1].localeCompare(b[1], 'fr'))) {
                 group.select.add(new Option(title, key));
             }
             group.select.value = '';
@@ -304,7 +300,8 @@
         const first = a[field];
         const second = b[field];
         if (!first || !second) return Number(!first) - Number(!second);
-        return direction * sortOrder.compare(String(first), String(second));
+        return direction * (field === 'Compte'
+            ? compareAccountCodes(first, second) : sortOrder.compare(String(first), String(second)));
     }
 
     function buildPages() {

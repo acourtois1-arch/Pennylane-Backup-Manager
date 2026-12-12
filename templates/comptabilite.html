@@ -2,8 +2,7 @@
 {% block title %}Comptabilité{% endblock %}
 {% block head %}
 <style>
-    main { max-width: 76rem; }
-    nav a[aria-current="page"] { color: var(--heading); font-weight: 700; text-decoration-thickness: .16em; }
+    main { max-width: 90rem; }
     .filters { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; }
     .check { display: flex; align-items: center; gap: .35rem; padding: .6rem 0; }
     .scroll { overflow-x: auto; margin-top: 1rem; }
@@ -16,18 +15,9 @@
 </style>
 {% endblock %}
 {% block content %}
-    <nav aria-label="Navigation principale">
-        <a href="{{ url_for('index') }}">Sauvegardes</a>
-        <a href="{{ url_for('general_ledger') }}">Grand livre</a>
-        <a href="{{ url_for('portal_settings') }}">Authentification</a>
-        {% include "_portal_logout.html" %}
-    </nav>
-    <h1>Comptabilité</h1>
-    <nav aria-label="Vues comptables">
-        {% for key, title in [('balance', 'Balance générale'), ('journaux', 'Journaux'), ('comptes', 'Plan comptable'), ('exercices', 'Exercices')] %}
-            <a href="{{ url_for('accounting_view', vue=key, debut=start_date, fin=end_date) }}"{% if view == key %} aria-current="page"{% endif %}>{{ title }}</a>
-        {% endfor %}
-    </nav>
+    {% set accounting_tab = view %}
+    {% include "_accounting_navigation.html" %}
+    <h1>{{ {"balance": "Balance générale", "journaux": "Journaux", "comptes": "Plan comptable", "exercices": "Exercices"}[view] }}</h1>
     <section class="card">
         {% if view == 'balance' %}
             <form id="balance-form" class="filters">
@@ -49,6 +39,7 @@
     </section>
 <script>
     {% include "_portal_fetch.html" %}
+    {% include "_account_sort.html" %}
     const view = {{ view | tojson }};
     const endpoint = {{ url_for('accounting_data', report=view) | tojson }};
     const ledger = {{ url_for('general_ledger') | tojson }};
@@ -126,9 +117,10 @@
             period = {debut: params.debut, fin: params.fin};
             includeAuxiliary = params.auxiliaire === '1';
             rows = data.rows;
-            if (view !== 'exercices') {
-                const key = view === 'journaux' ? 'code' : 'number';
-                rows.sort((a, b) => collator.compare(a[key], b[key]));
+            if (view === 'journaux') {
+                rows.sort((a, b) => collator.compare(a.code, b.code));
+            } else if (view !== 'exercices') {
+                rows.sort((a, b) => compareAccountCodes(a.number, b.number));
             }
             render();
         } catch (error) {
