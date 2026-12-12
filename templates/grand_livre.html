@@ -58,6 +58,7 @@
         <h1>Grand livre</h1>
         <nav class="filters" aria-label="Navigation principale">
             <a href="{{ url_for('index') }}">Sauvegardes</a>
+            <a href="{{ url_for('accounting_view') }}">Comptabilité</a>
             <a href="{{ url_for('portal_settings') }}">Authentification</a>
             {% include "_portal_logout.html" %}
             {% include "_theme_toggle.html" %}
@@ -78,6 +79,7 @@
         <div class="filters">
             <label>Compte <select id="account"><option value="">Tous les comptes</option></select></label>
             <label>Journal <select id="journal"><option value="">Tous les journaux</option></select></label>
+            <label>Analytique <select id="category"><option value="">Toutes les catégories</option></select></label>
             <label class="search">Rechercher <input type="search" id="search" placeholder="Libellé, pièce ou numéro d’écriture"></label>
         </div>
         <div class="filters">
@@ -103,7 +105,7 @@
         <div class="scroll" tabindex="0" role="region" aria-label="Tableau du grand livre">
             <table>
                 <thead>
-                    <tr><th>Compte</th><th>Date</th><th>Journal</th><th>Pièce / Écriture</th><th>Libellé</th><th class="amount">Débit</th><th class="amount">Crédit</th><th>Devise</th></tr>
+                    <tr><th>Compte</th><th>Date</th><th>Journal</th><th>Pièce / Écriture</th><th>Libellé</th><th>Analytique</th><th class="amount">Débit</th><th class="amount">Crédit</th><th>Devise</th></tr>
                 </thead>
                 <tbody id="lines"></tbody>
             </table>
@@ -119,10 +121,20 @@
     </div>
     <div class="scroll" tabindex="0" role="region" aria-label="Détail de l’écriture">
         <table>
-            <thead><tr><th>Compte</th><th>Libellé</th><th class="amount">Débit</th><th class="amount">Crédit</th><th>Devise</th></tr></thead>
+            <thead><tr><th>Compte</th><th>Libellé</th><th>Analytique</th><th class="amount">Débit</th><th class="amount">Crédit</th><th>Devise</th><th>Lettrage</th></tr></thead>
             <tbody id="entry-lines"></tbody>
         </table>
     </div>
+    <section id="lettering" aria-labelledby="lettering-title" hidden>
+        <h2 id="lettering-title">Lignes rapprochées</h2>
+        <p id="lettering-status" role="status"></p>
+        <div class="scroll" tabindex="0" role="region" aria-label="Lignes rapprochées">
+            <table>
+                <thead><tr><th>Date</th><th>Écriture</th><th>Compte</th><th>Libellé</th><th class="amount">Débit</th><th class="amount">Crédit</th><th>Devise</th></tr></thead>
+                <tbody id="lettering-lines"></tbody>
+            </table>
+        </div>
+    </section>
 </dialog>
 
 <script>
@@ -131,6 +143,12 @@
     const pageSize = 100;
     const pageLabels = document.querySelectorAll('.pager [data-page]');
     const pageButtons = document.querySelectorAll('.pager [data-step]');
+    const initialAccount = {{ account | tojson }};
+    const initialAccountAlias = {{ account_alias | tojson }};
+    const initialPrefix = {{ account_prefix | tojson }};
+    const initialJournal = {{ journal | tojson }};
+    const letteringEndpoint = {{ url_for('ledger_lettering', line_id=0) | tojson }};
+    let letteringRequest = 0;
     const groups = [
         {select: element('account'), id: 'ID compte', code: 'Compte', label: 'Libellé du compte', byCode: true},
         {select: element('journal'), id: 'ID journal', code: 'Journal', label: 'Libellé du journal'},
@@ -184,7 +202,70 @@
             }
             group.select.value = '';
         }
+        if (initialAccount) {
+            const account = groups[0].select;
+            let value = 'compte:' + initialAccount;
+            if (initialPrefix) {
+                value = 'prefixe:' + initialAccount;
+                account.add(new Option('Comptes ' + initialAccount + '…', value));
+            } else if (!Array.from(account.options).some(option => option.value === value)) {
+                const alternate = 'compte:' + initialAccountAlias;
+                if (initialAccountAlias && Array.from(account.options).some(option => option.value === alternate)) {
+                    value = alternate;
+                } else {
+                    account.add(new Option(initialAccount, value));
+                }
+            }
+            account.value = value;
+        }
+        if (initialJournal) {
+            const journal = groups[1].select;
+            if (!Array.from(journal.options).some(option => option.value === initialJournal)) {
+                journal.add(new Option('ID ' + initialJournal, initialJournal));
+            }
+            journal.value = initialJournal;
+        }
+        const category = element('category');
+        const categories = new Map(rows.flatMap(row => row.Analytique.map(item => [item.id, item.label])));
+        category.length = 1;
+        for (const [id, label] of [...categories].sort((a, b) => sortOrder.compare(a[1], b[1]))) {
+            category.add(new Option(label, id));
+        }
+        category.value = '';
         element('search').value = '';
+    }
+
+    function categoryNames(row, withWeight = false) {
+        return row.Analytique.map(item => withWeight && item.weight
+            ? item.label + ' (' + new Intl.NumberFormat('fr', {style: 'percent', maximumFractionDigits: 2}).format(Number(item.weight)) + ')'
+            : item.label).join(', ') || null;
+    }
+
+    async function showLettering(line) {
+        const requestId = ++letteringRequest;
+        const body = element('lettering-lines');
+        const status = element('lettering-status');
+        element('lettering').hidden = false;
+        body.replaceChildren();
+        status.textContent = 'Chargement du lettrage…';
+        try {
+            const url = letteringEndpoint.replace(/0$/, line['ID ligne']);
+            const response = await portalFetch(url);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || data.message);
+            if (requestId !== letteringRequest) return;
+            for (const row of data.rows) {
+                const tr = body.insertRow();
+                cell(tr, row.Date);
+                cell(tr, row['ID écriture']);
+                groupCell(tr, row, groups[0]);
+                cell(tr, row.Libellé);
+                renderAmounts(tr, row);
+            }
+            status.textContent = data.rows.length ? '' : 'Aucune ligne rapprochée.';
+        } catch (error) {
+            if (requestId === letteringRequest) status.textContent = error.message || 'Lettrage indisponible.';
+        }
     }
 
     function renderAmounts(tr, row) {
@@ -195,6 +276,8 @@
     }
 
     function openEntry(row) {
+        letteringRequest += 1;
+        element('lettering').hidden = true;
         const title = row.Pièce ? row.Pièce + ' · écriture ' + row['ID écriture'] : 'Écriture ' + row['ID écriture'];
         element('entry-title').textContent = title;
         const body = element('entry-lines');
@@ -203,7 +286,16 @@
             const tr = body.insertRow();
             groupCell(tr, line, groups[0]);
             cell(tr, line.Libellé);
+            cell(tr, categoryNames(line, true));
             renderAmounts(tr, line);
+            const td = cell(tr, null);
+            if (line.Lettrage) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = 'Voir le lettrage';
+                button.addEventListener('click', () => showLettering(line));
+                td.replaceChildren(button);
+            }
         }
         element('entry').showModal();
     }
@@ -279,6 +371,7 @@
                 groupCell(tr, row, groups[1]);
                 if (index === 0) renderReference(tr, row, lines.length);
                 cell(tr, row.Libellé);
+                cell(tr, categoryNames(row));
                 renderAmounts(tr, row);
             });
         }
@@ -296,7 +389,15 @@
 
     function applyFilters() {
         const search = element('search').value.trim().toLocaleLowerCase('fr');
-        filtered = rows.filter(row => groups.every(group => !group.select.value || groupKey(row, group) === group.select.value) &&
+        const account = groups[0].select.value;
+        const journal = groups[1].select.value;
+        const category = element('category').value;
+        const matchesAccount = row => !account || (account.startsWith('prefixe:')
+            ? String(row.Compte ?? '').startsWith(account.slice('prefixe:'.length))
+            : groupKey(row, groups[0]) === account);
+        filtered = rows.filter(row => matchesAccount(row) &&
+            (!journal || groupKey(row, groups[1]) === journal) &&
+            (!category || row.Analytique.some(item => item.id === category)) &&
             (!search || ['Libellé', 'Pièce', 'ID écriture'].some(field => String(row[field] ?? '').toLocaleLowerCase('fr').includes(search))));
         page = 0;
         buildPages();
@@ -308,6 +409,7 @@
     }
     for (const group of groups) group.select.addEventListener('change', applyFilters);
     element('search').addEventListener('input', applyFilters);
+    element('category').addEventListener('change', applyFilters);
     for (const button of pageButtons) {
         button.addEventListener('click', () => {
             page += Number(button.dataset.step);
@@ -359,6 +461,7 @@
             loadButton.disabled = false;
         }
     });
+    if (new URLSearchParams(location.search).has('debut')) element('period').requestSubmit();
 </script>
 </body>
 </html>

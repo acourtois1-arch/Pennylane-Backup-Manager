@@ -38,7 +38,7 @@ Chaque sauvegarde, manuelle ou planifiée, contient les données JSON dans un ZI
 
 Les transactions bancaires comptabilisées et non archivées sont récupérées avec `transactions:readonly`. Le droit `ledger_entries:readonly` permet de lire les lignes d’écritures. Activez **Inclure le grand livre** avec les droits supplémentaires `ledger_accounts:readonly` et `journals:readonly`. L’export de consultation associe les lignes d’écriture aux comptes et aux journaux, les trie par compte puis par date et reprend les références de pièces et les montants débit/crédit fournis par l’API. Pour le FEC réglementaire, utilisez l’export FEC de Pennylane.
 
-Les mêmes filtres par année civile s’appliquent aux données datées dans tous les formats. En cas d’erreur d’extraction API, le journal indique le jeu de données concerné et l’année reste disponible pour retenter l’archivage.
+Les mêmes filtres de dates s’appliquent aux données datées dans tous les formats. Le menu Sauvegardes propose les années civiles. La vue Exercices permet aussi de pré-sélectionner les dates réelles d’un exercice Pennylane pour l’archiver. En cas d’erreur d’extraction API, le journal indique le jeu de données concerné et l’année reste disponible pour retenter l’archivage.
 
 ## Consulter le grand livre
 
@@ -47,6 +47,14 @@ Ouvrez **Grand livre** dans l'application, choisissez les dates et cliquez sur *
 Le droit `ledger_entries:readonly` est nécessaire. Pour afficher les libellés de comptes et les codes et libellés de journaux, ajoutez `ledger_accounts:readonly` et `journals:readonly`. Si l'un de ces deux droits manque, la consultation indique le droit à vérifier et affiche les références disponibles.
 
 L'option **Inclure le grand livre** dans les sauvegardes ajoute également les colonnes du compte et du journal aux CSV et onglets Excel des lignes d'écritures. Les écritures détaillent leur journal et la liste des comptes mouvementés. Les fichiers JSON bruts restent disponibles.
+
+## Consultation comptable et FEC
+
+Le menu **Comptabilité** donne accès à la balance générale, au plan comptable, aux journaux et aux exercices Pennylane. Les comptes et journaux ouvrent le grand livre sur la période choisie. La balance calcule le solde de la période en soustrayant les crédits des débits transmis par Pennylane. Dans le grand livre, le filtre analytique utilise les catégories attribuées aux lignes et le détail d’une écriture donne accès aux lignes rapprochées par lettrage.
+
+Ajoutez les droits `trial_balance:readonly` et `fiscal_years:readonly` pour accéder à la balance et aux exercices. Les journaux, le plan comptable et les lignes du grand livre utilisent respectivement `journals:readonly`, `ledger_accounts:readonly` et `ledger_entries:readonly`.
+
+Dans **Sauvegardes → Formats de sauvegarde**, cochez **Inclure les FEC générés par Pennylane** avec les droits `exports:fec` et `fiscal_years:readonly`. L’application demande à Pennylane de préparer un fichier par exercice (ou portion d’exercice qui correspond aux dates sauvegardées) et l’ajoute tel quel au ZIP sous `fec/`. Pour une sauvegarde courante, les périodes déjà archivées sont exclues et l’exercice en cours est arrêté à la date du jour. Une période partielle produit un export partiel. Si un FEC demandé ne peut pas être récupéré, le journal affiche l’erreur et aucune nouvelle archive n’est publiée.
 
 ## Portail d’authentification
 

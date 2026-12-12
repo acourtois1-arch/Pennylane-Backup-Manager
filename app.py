@@ -1,5 +1,4 @@
 import os
-import re
 import tempfile
 import io
 import json
@@ -7,12 +6,14 @@ import time
 import shutil
 import threading
 from datetime import date, datetime
+from decimal import InvalidOperation
 import requests
 import paramiko
 from flask import Flask, render_template, request, jsonify, send_from_directory
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
+from accounting import archive_period, balance_rows, display_period, download_fec, fec_periods, fiscal_periods
 from backup_exports import TABLE_NAMES, build_general_ledger, write_tabular_exports
 from portal_auth import init_portal
 
@@ -46,6 +47,7 @@ def load_config():
         "export_csv": True,
         "export_xlsx": True,
         "export_general_ledger": False,
+        "export_fec": False,
         "archived_years": [],
         "sftp_enabled": False,
         "sftp_host": "",
@@ -104,20 +106,24 @@ class PennylaneRequestError(RuntimeError):
             "ledger_entries": "ledger_entries",
             "ledger_accounts": "ledger_accounts",
             "journals": "journals",
+            "trial_balance": "trial_balance",
+            "fiscal_years": "fiscal_years",
         }
         hint = ""
         if status_code == 403:
-            scope = scopes.get(endpoint)
+            scope = scopes.get(endpoint.split("/", 1)[0])
             hint = f" Vérifiez le droit {scope}:readonly du jeton." if scope else " Vérifiez les droits en lecture du jeton."
         elif status_code == 401:
             hint = " Vérifiez le jeton Pennylane enregistré."
         super().__init__(f"{endpoint} : erreur Pennylane HTTP {status_code}.{hint}")
 
 
-def fetch_all_paginated(endpoint, headers, *, filters=None, on_rate_limit=None):
+def fetch_all_paginated(endpoint, headers, *, filters=None, extra_params=None, on_rate_limit=None):
     url = f"https://app.pennylane.com/api/external/v2/{endpoint}"
     items = []
-    params = {"limit": 1000 if endpoint == "ledger_accounts" else 100}
+    params = {"limit": 1000 if endpoint in {"ledger_accounts", "trial_balance"} else 100}
+    if extra_params:
+        params.update(extra_params)
     if filters:
         params["filter"] = json.dumps(filters, separators=(",", ":"))
     seen_cursors = set()
@@ -158,12 +164,15 @@ def fetch_all_paginated(endpoint, headers, *, filters=None, on_rate_limit=None):
         params["cursor"] = cursor
         time.sleep(0.25)
 
-def extract_record_year(rec):
+def extract_record_date(rec):
     date_keys = ("date", "issue_date", "created_at", "deadline")
     for k in date_keys:
         val = rec.get(k)
-        if isinstance(val, str) and len(val) >= 4 and val[:4].isdigit():
-            return val[:4]
+        if isinstance(val, str):
+            try:
+                return date.fromisoformat(val[:10])
+            except ValueError:
+                continue
     return None
 
 def download_file(url, dest_path):
@@ -243,11 +252,11 @@ def run_backup_task(fiscal_year=None):
         prefix = f"pennylane_archive_{fiscal_year}" if fiscal_year else "pennylane_backup"
 
         if fiscal_year:
-            log_msg(f"Démarrage de l'archivage pour l'année {fiscal_year}...")
+            log_msg(f"Démarrage de l’archivage pour {display_period(fiscal_year)}...")
         else:
             log_msg("Démarrage de la sauvegarde courante Pennylane...")
             if archived_years:
-                log_msg(f"Années archivées exclues : {', '.join(sorted(archived_years))}")
+                log_msg(f"Périodes archivées exclues : {', '.join(map(display_period, sorted(archived_years)))}")
 
         with tempfile.TemporaryDirectory(dir=BACKUP_DIR, prefix="temp_") as temp_dir:
             work_dir = os.path.join(temp_dir, "files")
@@ -278,6 +287,21 @@ def run_backup_task(fiscal_year=None):
                     if file_url:
                         download_file(file_url, os.path.join(pdf_dir, f"{number}.pdf"))
 
+            if config["export_fec"]:
+                backup_status["progress"] = 93
+                exercises = fiscal_periods(fetch_all_paginated("fiscal_years", headers, on_rate_limit=log_msg))
+                if not exercises:
+                    raise RuntimeError("FEC : aucun exercice fiscal renvoyé par Pennylane.")
+                requested = archive_period(fiscal_year) if fiscal_year else None
+                excluded = [] if requested else [archive_period(key) for key in archived_years]
+                periods = fec_periods(exercises, requested, excluded, datetime.now(scheduler.timezone).date())
+                if not periods:
+                    log_msg("FEC : aucun exercice sur la période à sauvegarder.")
+                for start, end in periods:
+                    log_msg(f"Génération du FEC Pennylane du {start:%d/%m/%Y} au {end:%d/%m/%Y}...")
+                    name = download_fec(work_dir, headers, start, end)
+                    log_msg(f"FEC téléchargé : {name}")
+
             backup_status["progress"] = 95
             log_msg("Compression de l'archive ZIP...")
             temporary_zip = shutil.make_archive(os.path.join(temp_dir, "backup"), "zip", work_dir)
@@ -293,7 +317,7 @@ def run_backup_task(fiscal_year=None):
             years_set.add(str(fiscal_year))
             latest_cfg["archived_years"] = sorted(years_set)
             save_config(latest_cfg)
-            log_msg(f"Année {fiscal_year} exclue des futures sauvegardes courantes.")
+            log_msg(f"Période {display_period(fiscal_year)} exclue des futures sauvegardes courantes.")
         else:
             cleanup_old_backups(config["retention_count"])
 
@@ -331,19 +355,23 @@ def collect_backup_data(config, headers, fiscal_year, archived_years):
     else:
         ledger_dates = {}
 
-    excluded = set(archived_years)
+    current_period = archive_period(fiscal_year) if fiscal_year else None
+    excluded = [archive_period(key) for key in archived_years] if not current_period else []
     for endpoint in dated_endpoints:
-        if not fiscal_year and not excluded:
+        if not current_period and not excluded:
             continue
         selected = []
         for record in datasets[endpoint]:
             if endpoint == "grand_livre":
-                year = (record["Date"] or "")[:4]
+                record_date = extract_record_date({"date": record["Date"]})
             elif endpoint == "ledger_entry_lines":
-                year = (record.get("date") or ledger_dates.get(record.get("id")) or "")[:4]
+                record_date = extract_record_date({"date": record.get("date") or ledger_dates.get(record.get("id"))})
             else:
-                year = extract_record_year(record)
-            include = year == fiscal_year if fiscal_year else year not in excluded
+                record_date = extract_record_date(record)
+            if current_period:
+                include = record_date and current_period[0] <= record_date <= current_period[1]
+            else:
+                include = record_date is None or not any(start <= record_date <= end for start, end in excluded)
             if include:
                 selected.append(record)
         datasets[endpoint] = selected
@@ -394,22 +422,36 @@ def index():
     next_run = job.next_run_time.strftime("%d/%m/%Y à %H:%M") if job and job.next_run_time else None
     current_year = datetime.now().year
     years = list(range(current_year, current_year - 7, -1))
-    return render_template("index.html", config=config, files=files, next_run=next_run, years=years)
+    exercise = request.args.get("exercice", "")
+    try:
+        exercise_label = display_period(exercise) if "_a_" in exercise else ""
+    except ValueError:
+        exercise_label = ""
+    return render_template(
+        "index.html", config=config, files=files, next_run=next_run, years=years,
+        exercise=exercise if exercise_label else "", exercise_label=exercise_label,
+        display_period=display_period,
+    )
 
 @app.get("/grand-livre")
 def general_ledger():
     today = datetime.now(scheduler.timezone).date()
-    return render_template("grand_livre.html", start_date=today.replace(month=1, day=1), end_date=today)
+    try:
+        start, end = request_period()
+    except ValueError:
+        start, end = today.replace(month=1, day=1), today
+    return render_template(
+        "grand_livre.html", start_date=start, end_date=end,
+        account=request.args.get("compte", ""), account_alias=request.args.get("compte_formate", ""),
+        account_prefix=request.args.get("prefixe") == "1", journal=request.args.get("journal", ""),
+    )
 
 
 @app.get("/api/grand-livre")
 def general_ledger_data():
     response_headers = {"Cache-Control": "no-store"}
     try:
-        start_date = date.fromisoformat(request.args.get("debut", ""))
-        end_date = date.fromisoformat(request.args.get("fin", ""))
-        if start_date > end_date:
-            raise ValueError
+        start_date, end_date = request_period()
     except ValueError:
         return {"error": "Choisissez une période valide."}, 400, response_headers
 
@@ -441,12 +483,100 @@ def general_ledger_data():
     except RuntimeError as exc:
         return {"error": str(exc)}, 502, response_headers
 
-    # Les identifiants int64 doivent rester exacts dans les navigateurs.
+    return {"rows": browser_ledger_rows(rows, lines), "warnings": warnings}, 200, response_headers
+
+
+def request_period():
+    start = date.fromisoformat(request.args.get("debut", ""))
+    end = date.fromisoformat(request.args.get("fin", ""))
+    if start > end:
+        raise ValueError
+    return start, end
+
+
+def browser_ledger_rows(rows, lines):
+    by_id = {line["id"]: line for line in lines}
     for row in rows:
+        line = by_id[row["ID ligne"]]
+        row["Analytique"] = [
+            {"id": str(category["id"]), "label": category["label"], "weight": category.get("weight")}
+            for category in line.get("categories", [])
+        ]
+        row["Lettrage"] = bool((line.get("lettered_ledger_entry_lines") or {}).get("ids"))
+        # Les identifiants int64 doivent rester exacts dans les navigateurs.
         for field in ("ID écriture", "ID ligne", "ID compte", "ID journal"):
             if row[field] is not None:
                 row[field] = str(row[field])
-    return {"rows": rows, "warnings": warnings}, 200, response_headers
+    return rows
+
+
+REPORTS = {
+    "balance": "trial_balance", "journaux": "journals",
+    "comptes": "ledger_accounts", "exercices": "fiscal_years",
+}
+
+
+@app.get("/comptabilite")
+def accounting_view():
+    view = request.args.get("vue", "balance")
+    today = datetime.now(scheduler.timezone).date()
+    try:
+        start, end = request_period()
+    except ValueError:
+        start, end = today.replace(month=1, day=1), today
+    return render_template(
+        "comptabilite.html", view=view if view in REPORTS else "balance",
+        start_date=start, end_date=end,
+    )
+
+
+@app.get("/api/comptabilite/<report>")
+def accounting_data(report):
+    response_headers = {"Cache-Control": "no-store"}
+    endpoint = REPORTS.get(report)
+    if not endpoint:
+        return {"error": "Vue comptable inexistante."}, 404, response_headers
+    token = load_config()["api_token"].strip()
+    if not token:
+        return {"error": "Enregistrez le jeton API dans Sauvegardes."}, 400, response_headers
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    params = {}
+    if report == "balance":
+        try:
+            start, end = request_period()
+        except ValueError:
+            return {"error": "Choisissez une période valide."}, 400, response_headers
+        params = {
+            "period_start": str(start), "period_end": str(end),
+            "is_auxiliary": "true" if request.args.get("auxiliaire") == "1" else "false",
+        }
+    try:
+        rows = fetch_all_paginated(endpoint, headers, extra_params=params)
+        if report == "balance":
+            rows = balance_rows(rows)
+        elif report == "exercices":
+            rows = fiscal_periods(rows)
+        else:
+            rows = [{**row, "id": str(row["id"])} for row in rows]
+    except (RuntimeError, InvalidOperation, KeyError) as exc:
+        return {"error": str(exc) if isinstance(exc, RuntimeError) else "Données comptables Pennylane inattendues."}, 502, response_headers
+    return {"rows": rows}, 200, response_headers
+
+
+@app.get("/api/grand-livre/lettrage/<int:line_id>")
+def ledger_lettering(line_id):
+    response_headers = {"Cache-Control": "no-store"}
+    token = load_config()["api_token"].strip()
+    if not token:
+        return {"error": "Enregistrez le jeton API dans Sauvegardes."}, 400, response_headers
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    endpoint = f"ledger_entry_lines/{line_id}/lettered_ledger_entry_lines"
+    try:
+        lines = fetch_all_paginated(endpoint, headers)
+        rows = browser_ledger_rows(build_general_ledger(lines, [], [], []), lines)
+    except RuntimeError as exc:
+        return {"error": str(exc)}, 502, response_headers
+    return {"rows": rows}, 200, response_headers
 
 
 @app.route("/save-config", methods=["POST"])
@@ -462,7 +592,9 @@ def update_config():
 def toggle_archived_year():
     data = request.json or {}
     year = str(data.get("year", "")).strip()
-    if not year:
+    try:
+        archive_period(year)
+    except ValueError:
         return jsonify({"status": "error"}), 400
     cfg = load_config()
     years_set = set(str(y) for y in cfg.get("archived_years", []))
@@ -528,8 +660,10 @@ def start_backup():
     fiscal_year = payload.pop("fiscal_year", None) if isinstance(payload, dict) else None
     if fiscal_year is not None:
         fiscal_year = str(fiscal_year)
-        if not re.fullmatch(r"[0-9]{4}", fiscal_year):
-            return jsonify({"status": "error", "message": "Année d’archivage invalide."}), 400
+        try:
+            archive_period(fiscal_year)
+        except ValueError:
+            return jsonify({"status": "error", "message": "Période d’archivage invalide."}), 400
     if payload:
         save_config(payload)
         apply_schedule(payload)

@@ -66,6 +66,7 @@
             </div>
             <nav class="file-actions" aria-label="Navigation principale">
                 <a class="btn-outline" href="{{ url_for('general_ledger') }}">Grand livre</a>
+                <a class="btn-outline" href="{{ url_for('accounting_view') }}">Comptabilité</a>
                 <a class="btn-outline" href="{{ url_for('portal_settings') }}">Authentification</a>
                 {% include "_portal_logout.html" %}
                 {% include "_theme_toggle.html" %}
@@ -86,26 +87,28 @@
 
         <!-- Archivage par exercice fiscal -->
         <div class="card">
-            <h2>Archivage par année fiscale</h2>
-            <p class="subtitle" style="margin-bottom: 1rem;">Génère une archive dédiée à un exercice clos. Une fois archivée, cette année est automatiquement exclue des sauvegardes courantes et planifiées pour accélérer les traitements.</p>
+            <h2>Archivage comptable</h2>
+            <p class="subtitle" style="margin-bottom: 1rem;">Archive une année civile ou un exercice Pennylane. La période archivée est exclue des prochaines sauvegardes courantes et planifiées.</p>
             <div class="archive-bar">
                 <div style="min-width: 180px;">
-                    <label for="fiscal_year">Exercice fiscal (Année)</label>
+                    <label for="fiscal_year">Période à archiver</label>
                     <select id="fiscal_year">
+                        {% if exercise %}<option value="{{ exercise }}" selected>{{ exercise_label }}</option>{% endif %}
                         {% for y in years %}
                             <option value="{{ y }}">{{ y }}</option>
                         {% endfor %}
                     </select>
                 </div>
-                <button id="btn-archive" class="btn-archive" onclick="startFiscalArchive()">Archiver cet exercice</button>
+                <button id="btn-archive" class="btn-archive" onclick="startFiscalArchive()">Archiver cette période</button>
+                <a href="{{ url_for('accounting_view', vue='exercices') }}">Choisir un exercice Pennylane</a>
             </div>
 
             {% if config.archived_years %}
             <div class="year-pills">
-                <span style="font-size: 0.82rem; color: var(--muted);">Exercices archivés (exclus des sauvegardes planifiées) :</span>
+                <span style="font-size: 0.82rem; color: var(--muted);">Périodes archivées (exclues des sauvegardes planifiées) :</span>
                 {% for ay in config.archived_years %}
                     <span class="year-pill">
-                        {{ ay }}
+                        {{ display_period(ay) }}
                         <button type="button" title="Réintégrer cet exercice aux sauvegardes" data-year="{{ ay }}" onclick="toggleArchivedYear(this.dataset.year)">&times;</button>
                     </span>
                 {% endfor %}
@@ -150,6 +153,10 @@
                     <label class="checkbox-row">
                         <input type="checkbox" id="export_general_ledger" {% if config.export_general_ledger %}checked{% endif %}>
                         <span>Inclure le grand livre, le plan comptable et les journaux</span>
+                    </label>
+                    <label class="checkbox-row">
+                        <input type="checkbox" id="export_fec" {% if config.export_fec %}checked{% endif %}>
+                        <span>Inclure les FEC générés par Pennylane</span>
                     </label>
                 </div>
             </div>
@@ -302,6 +309,7 @@
                 export_csv: document.getElementById('export_csv').checked,
                 export_xlsx: document.getElementById('export_xlsx').checked,
                 export_general_ledger: document.getElementById('export_general_ledger').checked,
+                export_fec: document.getElementById('export_fec').checked,
                 schedule_enabled: document.getElementById('schedule_enabled').checked,
                 schedule_freq: document.getElementById('schedule_freq').value,
                 schedule_day: document.getElementById('schedule_day').value,
@@ -421,11 +429,18 @@
                 payload.fiscal_year = fiscalYear;
             }
 
-            await portalFetch('/start-backup', {
+            const response = await portalFetch('/start-backup', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(payload)
             });
+            if (!response.ok) {
+                const data = await response.json();
+                document.getElementById('status-msg').textContent = data.message || 'Une sauvegarde est déjà en cours.';
+                document.getElementById('btn-backup').disabled = false;
+                document.getElementById('btn-archive').disabled = false;
+                return;
+            }
             pollStatus();
         }
 
