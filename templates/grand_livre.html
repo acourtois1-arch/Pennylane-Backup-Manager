@@ -1,3 +1,10 @@
+{% macro pagination(label, suffix="") -%}
+    <nav class="pager" aria-label="{{ label }}">
+        <button type="button" id="previous{{ suffix }}" data-step="-1">Précédente</button>
+        <span id="page{{ suffix }}" class="muted" data-page{% if suffix %} aria-live="polite"{% endif %}></span>
+        <button type="button" id="next{{ suffix }}" data-step="1">Suivante</button>
+    </nav>
+{%- endmacro %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -70,6 +77,7 @@
             <label class="search">Rechercher <input type="search" id="search" placeholder="Libellé, pièce ou numéro d’écriture"></label>
         </div>
         <p id="count" class="muted" role="status"></p>
+        {{ pagination("Pagination au-dessus du tableau", "-top") }}
         <div class="scroll" tabindex="0" role="region" aria-label="Tableau du grand livre">
             <table>
                 <thead>
@@ -78,11 +86,7 @@
                 <tbody id="lines"></tbody>
             </table>
         </div>
-        <div class="pager">
-            <button type="button" id="previous">Précédente</button>
-            <span id="page" class="muted"></span>
-            <button type="button" id="next">Suivante</button>
-        </div>
+        {{ pagination("Pagination en dessous du tableau") }}
     </section>
 </main>
 
@@ -103,6 +107,8 @@
     {% include "_portal_fetch.html" %}
     const element = id => document.getElementById(id);
     const pageSize = 100;
+    const pageLabels = document.querySelectorAll('.pager [data-page]');
+    const pageButtons = document.querySelectorAll('.pager [data-step]');
     const groups = [
         {select: element('account'), id: 'ID compte', code: 'Compte', label: 'Libellé du compte', byCode: true},
         {select: element('journal'), id: 'ID journal', code: 'Journal', label: 'Libellé du journal'},
@@ -205,9 +211,13 @@
         element('count').textContent = filtered.length
             ? filtered.length.toLocaleString('fr-FR') + ' ligne(s) correspondant aux filtres sur ' + rows.length.toLocaleString('fr-FR')
             : 'Aucune ligne pour ces filtres.';
-        element('page').textContent = pages ? (page + 1) + ' / ' + pages : '';
-        element('previous').disabled = page === 0;
-        element('next').disabled = page + 1 >= pages;
+        for (const label of pageLabels) {
+            label.textContent = pages ? 'Page ' + (page + 1) + ' / ' + pages : '';
+        }
+        for (const button of pageButtons) {
+            const target = page + Number(button.dataset.step);
+            button.disabled = target < 0 || target >= pages;
+        }
     }
 
     function applyFilters() {
@@ -220,8 +230,12 @@
 
     for (const group of groups) group.select.addEventListener('change', applyFilters);
     element('search').addEventListener('input', applyFilters);
-    element('previous').addEventListener('click', () => { page -= 1; renderPage(); });
-    element('next').addEventListener('click', () => { page += 1; renderPage(); });
+    for (const button of pageButtons) {
+        button.addEventListener('click', () => {
+            page += Number(button.dataset.step);
+            renderPage();
+        });
+    }
 
     element('period').addEventListener('submit', async event => {
         event.preventDefault();
