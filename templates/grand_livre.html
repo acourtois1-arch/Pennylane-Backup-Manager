@@ -11,42 +11,43 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Grand livre · Pennylane Backup Manager</title>
+    {% include "_theme.html" %}
     <style>
-        :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0f172a; color: #f1f5f9; }
+        :root { font-family: system-ui, sans-serif; background: var(--background); color: var(--text); }
         body { margin: 0; padding: clamp(1rem, 3vw, 2rem); }
         main { max-width: 90rem; margin: auto; }
         header, .filters, .pager { display: flex; align-items: end; gap: .85rem; flex-wrap: wrap; }
-        header { justify-content: space-between; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid #334155; }
-        h1 { margin: 0; color: #34d399; font-size: 1.6rem; }
+        header { justify-content: space-between; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
+        h1 { margin: 0; color: var(--accent); font-size: 1.6rem; }
         h2 { margin: 0; font-size: 1.15rem; }
-        a { color: #6ee7b7; }
-        .card { margin-top: 1rem; background: #1e293b; border: 1px solid #334155; border-radius: .75rem; padding: 1rem; }
-        label { display: grid; gap: .3rem; font-size: .86rem; color: #cbd5e1; }
-        input, select, button { font: inherit; color: inherit; padding: .5rem .65rem; border: 1px solid #475569; border-radius: .4rem; background: #0f172a; }
+        a { color: var(--accent-text); }
+        .card { margin-top: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: .75rem; padding: 1rem; }
+        label { display: grid; gap: .3rem; font-size: .86rem; color: var(--muted-strong); }
+        input, select, button { font: inherit; color: inherit; padding: .5rem .65rem; border: 1px solid var(--border-strong); border-radius: .4rem; background: var(--background); }
         select { max-width: min(24rem, 75vw); }
         input[type="search"] { width: 100%; }
         .search { flex: 1 1 16rem; }
         button { cursor: pointer; }
         button:disabled { opacity: .5; cursor: default; }
-        .primary { background: #047857; border-color: #34d399; font-weight: 600; }
-        .muted { color: #cbd5e1; }
-        .error { color: #fca5a5; }
-        .warning { color: #fde68a; }
-        :focus-visible { outline: 2px solid #6ee7b7; outline-offset: 3px; }
+        .primary { color: #fff; background: var(--primary); border-color: var(--accent); font-weight: 600; }
+        .muted { color: var(--muted-strong); }
+        .error { color: var(--error-text); }
+        .warning { color: var(--warning); }
+        :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
         .scroll { overflow-x: auto; margin: .8rem 0; }
         table { border-collapse: collapse; width: 100%; min-width: 51rem; font-size: .9rem; }
-        th, td { padding: .65rem .6rem; text-align: left; border-bottom: 1px solid #334155; vertical-align: top; }
-        th { background: #0f172a; color: #cbd5e1; white-space: nowrap; }
-        tbody tr:nth-child(even) { background: #192437; }
+        th, td { padding: .65rem .6rem; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+        th { background: var(--background); color: var(--muted-strong); white-space: nowrap; }
+        tbody tr:nth-child(even) { background: var(--surface-striped); }
         .amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
         .code { display: block; font-weight: 650; white-space: nowrap; }
-        .label { display: block; color: #cbd5e1; font-size: .8rem; }
-        .entry-link { display: block; padding: 0; border: 0; background: none; text-align: left; color: #6ee7b7; text-decoration: underline; }
+        .label { display: block; color: var(--muted-strong); font-size: .8rem; }
+        .entry-link { display: block; padding: 0; border: 0; background: none; text-align: left; color: var(--accent-text); text-decoration: underline; }
         .pager { justify-content: flex-end; align-items: center; }
         .inline-option { display: flex; align-items: center; gap: .45rem; align-self: center; }
-        .entry-start td { border-top: 2px solid #64748b; }
-        dialog { width: min(56rem, 88vw); color: inherit; background: #1e293b; border: 1px solid #475569; border-radius: .75rem; }
-        dialog::backdrop { background: #020617bd; }
+        .entry-start td { border-top: 2px solid var(--border-emphasis); }
+        dialog { width: min(56rem, 88vw); color: inherit; background: var(--surface); border: 1px solid var(--border-strong); border-radius: .75rem; }
+        dialog::backdrop { background: var(--backdrop); }
         dialog table { min-width: 35rem; }
         .dialog-heading { display: flex; gap: 1rem; justify-content: space-between; align-items: center; }
     </style>
@@ -59,6 +60,7 @@
             <a href="{{ url_for('index') }}">Sauvegardes</a>
             <a href="{{ url_for('portal_settings') }}">Authentification</a>
             {% include "_portal_logout.html" %}
+            {% include "_theme_toggle.html" %}
         </nav>
     </header>
 

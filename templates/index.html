@@ -2,57 +2,59 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Pennylane Backup Manager</title>
+    {% include "_theme.html" %}
     <style>
-        body { font-family: system-ui, -apple-system, sans-serif; background-color: #0f172a; color: #f1f5f9; margin: 0; padding: 2rem; }
+        body { font-family: system-ui, -apple-system, sans-serif; background-color: var(--background); color: var(--text); margin: 0; padding: 2rem; }
         .container { max-width: 850px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem; }
-        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 1rem; flex-wrap: wrap; gap: 1rem; }
-        h1 { color: #34d399; margin: 0; font-size: 1.5rem; }
-        h2 { margin-top: 0; font-size: 1.15rem; color: #fff; }
-        .subtitle { color: #94a3b8; font-size: 0.875rem; margin: 0.25rem 0 0 0; }
-        .card { background-color: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; padding: 1.5rem; }
-        .btn-primary { background-color: #059669; color: #fff; border: none; padding: 0.65rem 1.25rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer; }
-        .btn-primary:hover { background-color: #10b981; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 1rem; flex-wrap: wrap; gap: 1rem; }
+        h1 { color: var(--accent); margin: 0; font-size: 1.5rem; }
+        h2 { margin-top: 0; font-size: 1.15rem; color: var(--heading); }
+        .subtitle { color: var(--muted); font-size: 0.875rem; margin: 0.25rem 0 0 0; }
+        .card { background-color: var(--surface); border: 1px solid var(--border); border-radius: 0.75rem; padding: 1.5rem; }
+        .btn-primary { background-color: var(--primary-backup); color: #fff; border: none; padding: 0.65rem 1.25rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer; }
+        .btn-primary:hover { background-color: var(--primary-hover); }
         .btn-primary:disabled, .btn-archive:disabled { opacity: 0.5; cursor: not-allowed; }
-        .btn-archive { background-color: #0284c7; color: #fff; border: none; padding: 0.58rem 1.1rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
-        .btn-archive:hover { background-color: #0ea5e9; }
-        .btn-secondary { background-color: #334155; color: #fff; border: none; padding: 0.55rem 1.1rem; border-radius: 0.5rem; cursor: pointer; font-weight: 500; }
-        .btn-secondary:hover { background-color: #475569; }
-        .btn-outline { background-color: transparent; color: #38bdf8; border: 1px solid #0284c7; padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; font-weight: 500; white-space: nowrap; }
-        .btn-outline:hover { background-color: rgba(2, 132, 199, 0.15); }
-        .btn-danger-sm { background-color: transparent; color: #f87171; border: 1px solid #991b1b; padding: 0.3rem 0.65rem; border-radius: 0.4rem; cursor: pointer; font-size: 0.8rem; }
-        .btn-danger-sm:hover { background-color: rgba(153, 27, 27, 0.3); }
-        label { display: block; font-size: 0.82rem; color: #94a3b8; margin-bottom: 0.35rem; }
+        .btn-archive { background-color: var(--info); color: #fff; border: none; padding: 0.58rem 1.1rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+        .btn-archive:hover { background-color: var(--info-hover); }
+        .btn-secondary { background-color: var(--background); color: var(--text); border: none; padding: 0.55rem 1.1rem; border-radius: 0.5rem; cursor: pointer; font-weight: 500; }
+        .btn-secondary:hover { background-color: var(--border); }
+        .btn-outline { background-color: transparent; color: var(--info-text); border: 1px solid var(--info); padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; font-weight: 500; white-space: nowrap; }
+        .btn-outline:hover { background-color: var(--info-soft); }
+        .btn-danger-sm { background-color: transparent; color: var(--danger-text); border: 1px solid var(--danger-border); padding: 0.3rem 0.65rem; border-radius: 0.4rem; cursor: pointer; font-size: 0.8rem; }
+        .btn-danger-sm:hover { background-color: var(--danger-soft); }
+        label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 0.35rem; }
         input[type="text"], input[type="password"], input[type="number"], input[type="time"], select, textarea {
-            width: 100%; box-sizing: border-box; background-color: #0f172a; border: 1px solid #334155;
-            border-radius: 0.5rem; padding: 0.55rem 0.75rem; color: #f8fafc; font-size: 0.875rem;
+            width: 100%; box-sizing: border-box; background-color: var(--background); border: 1px solid var(--border);
+            border-radius: 0.5rem; padding: 0.55rem 0.75rem; color: var(--input-text); font-size: 0.875rem;
         }
         textarea { font-family: monospace; font-size: 0.78rem; resize: vertical; }
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.85rem; margin-top: 0.75rem; }
-        .section-divider { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid #334155; }
+        .section-divider { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
         .checkbox-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; font-weight: 500; }
         .checkbox-group { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-top: 0.85rem; }
-        .badge { display: inline-block; background-color: #064e3b; color: #6ee7b7; font-size: 0.78rem; padding: 0.25rem 0.6rem; border-radius: 0.35rem; margin-left: 0.5rem; }
-        .badge-archive { background-color: #0c4a6e; color: #7dd3fc; font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 0.3rem; margin-right: 0.5rem; }
+        .badge { display: inline-block; background-color: var(--success-badge); color: var(--accent-text); font-size: 0.78rem; padding: 0.25rem 0.6rem; border-radius: 0.35rem; margin-left: 0.5rem; }
+        .badge-archive { background-color: var(--info-badge); color: var(--info-badge-text); font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 0.3rem; margin-right: 0.5rem; }
         .year-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.85rem; align-items: center; }
-        .year-pill { background-color: #0f172a; border: 1px solid #0284c7; color: #7dd3fc; padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 0.4rem; }
-        .year-pill button { background: none; border: none; color: #f87171; cursor: pointer; font-weight: bold; padding: 0; font-size: 0.9rem; }
-        .progress-wrap { width: 100%; background-color: #334155; border-radius: 999px; height: 10px; margin: 0.75rem 0 1rem 0; overflow: hidden; }
-        .progress-bar { background-color: #10b981; height: 100%; width: 0%; transition: width 0.3s ease; }
-        .logs { background-color: #020617; color: #cbd5e1; font-family: monospace; font-size: 0.8rem; padding: 1rem; border-radius: 0.5rem; height: 160px; overflow-y: auto; line-height: 1.4; }
+        .year-pill { background-color: var(--background); border: 1px solid var(--info); color: var(--info-badge-text); padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 0.4rem; }
+        .year-pill button { background: none; border: none; color: var(--danger-text); cursor: pointer; font-weight: bold; padding: 0; font-size: 0.9rem; }
+        .progress-wrap { width: 100%; background-color: var(--border); border-radius: 999px; height: 10px; margin: 0.75rem 0 1rem 0; overflow: hidden; }
+        .progress-bar { background-color: var(--primary-hover); height: 100%; width: 0%; transition: width 0.3s ease; }
+        .logs { background-color: var(--logs-background); color: var(--muted-strong); font-family: monospace; font-size: 0.8rem; padding: 1rem; border-radius: 0.5rem; height: 160px; overflow-y: auto; line-height: 1.4; }
         .hidden { display: none; }
         ul { list-style: none; padding: 0; margin: 0; }
-        li { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 0; border-bottom: 1px solid #334155; font-size: 0.875rem; gap: 1rem; flex-wrap: wrap; }
+        li { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 0; border-bottom: 1px solid var(--border); font-size: 0.875rem; gap: 1rem; flex-wrap: wrap; }
         li:last-child { border-bottom: none; }
-        a { color: #34d399; text-decoration: none; font-weight: 500; }
+        a { color: var(--accent); text-decoration: none; font-weight: 500; }
         a:hover { text-decoration: underline; }
         .file-actions { display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap; }
         .actions-right { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem; flex-wrap: wrap; }
         .archive-bar { display: flex; align-items: flex-end; gap: 0.85rem; flex-wrap: wrap; }
         .token-row { display: flex; gap: 0.75rem; align-items: center; }
         .alert-box { margin-top: 0.85rem; padding: 0.65rem 0.9rem; border-radius: 0.5rem; font-size: 0.85rem; }
-        .alert-ok { background-color: rgba(6, 78, 59, 0.6); border: 1px solid #059669; color: #6ee7b7; }
-        .alert-err { background-color: rgba(127, 29, 29, 0.6); border: 1px solid #dc2626; color: #fca5a5; }
+        .alert-ok { background-color: var(--success-background); border: 1px solid var(--primary-backup); color: var(--accent-text); }
+        .alert-err { background-color: var(--error-background); border: 1px solid var(--error-border); color: var(--error-text); }
     </style>
 </head>
 <body>
@@ -66,13 +68,14 @@
                 <a class="btn-outline" href="{{ url_for('general_ledger') }}">Grand livre</a>
                 <a class="btn-outline" href="{{ url_for('portal_settings') }}">Authentification</a>
                 {% include "_portal_logout.html" %}
+                {% include "_theme_toggle.html" %}
                 <button id="btn-backup" class="btn-primary" onclick="startBackup(null)">Sauvegarde courante</button>
             </nav>
         </div>
 
         <div id="status-box" class="card hidden">
             <div style="display: flex; justify-content: space-between; font-size: 0.875rem;">
-                <span id="status-msg" style="color: #6ee7b7; font-weight: 500;">Initialisation...</span>
+                <span id="status-msg" style="color: var(--accent-text); font-weight: 500;">Initialisation...</span>
                 <span id="status-pct">0%</span>
             </div>
             <div class="progress-wrap">
@@ -99,7 +102,7 @@
 
             {% if config.archived_years %}
             <div class="year-pills">
-                <span style="font-size: 0.82rem; color: #94a3b8;">Exercices archivés (exclus des sauvegardes planifiées) :</span>
+                <span style="font-size: 0.82rem; color: var(--muted);">Exercices archivés (exclus des sauvegardes planifiées) :</span>
                 {% for ay in config.archived_years %}
                     <span class="year-pill">
                         {{ ay }}
@@ -122,11 +125,11 @@
             </div>
 
             <div class="checkbox-group">
-                <label class="checkbox-row" style="color: #f1f5f9; margin: 0; cursor: pointer;">
+                <label class="checkbox-row" style="color: var(--text); margin: 0; cursor: pointer;">
                     <input type="checkbox" id="download_customer_pdfs" {% if config.download_customer_pdfs %}checked{% endif %}>
                     <span>Inclure les PDF factures clients</span>
                 </label>
-                <label class="checkbox-row" style="color: #f1f5f9; margin: 0; cursor: pointer;">
+                <label class="checkbox-row" style="color: var(--text); margin: 0; cursor: pointer;">
                     <input type="checkbox" id="download_supplier_pdfs" {% if config.download_supplier_pdfs %}checked{% endif %}>
                     <span>Inclure les PDF factures fournisseurs</span>
                 </label>

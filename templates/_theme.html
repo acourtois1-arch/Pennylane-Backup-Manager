@@ -1,0 +1,112 @@
+<style>
+    :root {
+        color-scheme: dark;
+        --background: #0f172a;
+        --surface: #1e293b;
+        --surface-striped: #192437;
+        --text: #f1f5f9;
+        --heading: #fff;
+        --input-text: #f8fafc;
+        --muted: #94a3b8;
+        --muted-strong: #cbd5e1;
+        --border: #334155;
+        --border-strong: #475569;
+        --border-emphasis: #64748b;
+        --accent: #34d399;
+        --accent-text: #6ee7b7;
+        --primary: #047857;
+        --primary-backup: #059669;
+        --primary-hover: #10b981;
+        --info: #0284c7;
+        --info-hover: #0ea5e9;
+        --info-text: #38bdf8;
+        --info-soft: rgba(2, 132, 199, 0.15);
+        --info-badge: #0c4a6e;
+        --info-badge-text: #7dd3fc;
+        --danger-text: #f87171;
+        --danger-soft-text: #fecaca;
+        --error-text: #fca5a5;
+        --danger-border: #991b1b;
+        --danger-soft: rgba(153, 27, 27, 0.3);
+        --error-border: #dc2626;
+        --error-background: rgba(127, 29, 29, 0.6);
+        --success-background: rgba(6, 78, 59, 0.6);
+        --success-badge: #064e3b;
+        --warning: #fde68a;
+        --logs-background: #020617;
+        --backdrop: #020617bd;
+    }
+    :root[data-theme="light"] {
+        color-scheme: light;
+        --background: #f1f5f9;
+        --surface: #fff;
+        --surface-striped: #f8fafc;
+        --text: #0f172a;
+        --heading: #0f172a;
+        --input-text: #0f172a;
+        --muted: #475569;
+        --muted-strong: #334155;
+        --border: #cbd5e1;
+        --border-strong: #94a3b8;
+        --border-emphasis: #64748b;
+        --accent: #047857;
+        --accent-text: #065f46;
+        --primary: #047857;
+        --primary-backup: #047857;
+        --primary-hover: #065f46;
+        --info: #0369a1;
+        --info-hover: #075985;
+        --info-text: #075985;
+        --info-soft: #e0f2fe;
+        --info-badge: #e0f2fe;
+        --info-badge-text: #075985;
+        --danger-text: #b91c1c;
+        --danger-soft-text: #991b1b;
+        --error-text: #991b1b;
+        --danger-border: #b91c1c;
+        --danger-soft: #fee2e2;
+        --error-border: #b91c1c;
+        --error-background: #fef2f2;
+        --success-background: #ecfdf5;
+        --success-badge: #d1fae5;
+        --warning: #92400e;
+        --logs-background: #f8fafc;
+        --backdrop: #0f172a80;
+    }
+    button.theme-toggle {
+        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        border-radius: .45rem;
+        color: var(--text);
+        font: inherit;
+        font-size: .875rem;
+        padding: .5rem .75rem;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    button.theme-toggle:hover { background: var(--background); }
+    button.theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    [data-theme="light"] .theme-choose-light,
+    :root:not([data-theme="light"]) .theme-choose-dark { display: none; }
+</style>
+<script>
+    (() => {
+        const key = 'pennylane-theme';
+        const root = document.documentElement;
+        try {
+            if (localStorage.getItem(key) === 'light') root.dataset.theme = 'light';
+        } catch {
+            // Le changement de thème reste disponible lorsque le stockage est bloqué.
+        }
+
+        document.addEventListener('click', event => {
+            if (!event.target.closest('.theme-toggle')) return;
+            root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+            try {
+                localStorage.setItem(key, root.dataset.theme);
+            } catch {
+                // Dans ce cas, le thème s'applique à la page ouverte.
+            }
+        });
+    })();
+</script>
