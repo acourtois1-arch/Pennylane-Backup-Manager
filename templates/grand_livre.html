@@ -43,6 +43,8 @@
         .label { display: block; color: #cbd5e1; font-size: .8rem; }
         .entry-link { display: block; padding: 0; border: 0; background: none; text-align: left; color: #6ee7b7; text-decoration: underline; }
         .pager { justify-content: flex-end; align-items: center; }
+        .inline-option { display: flex; align-items: center; gap: .45rem; align-self: center; }
+        .entry-start td { border-top: 2px solid #64748b; }
         dialog { width: min(56rem, 88vw); color: inherit; background: #1e293b; border: 1px solid #475569; border-radius: .75rem; }
         dialog::backdrop { background: #020617bd; }
         dialog table { min-width: 35rem; }
@@ -75,6 +77,24 @@
             <label>Compte <select id="account"><option value="">Tous les comptes</option></select></label>
             <label>Journal <select id="journal"><option value="">Tous les journaux</option></select></label>
             <label class="search">Rechercher <input type="search" id="search" placeholder="Libellé, pièce ou numéro d’écriture"></label>
+        </div>
+        <div class="filters">
+            <label>Trier par
+                <select id="sort-field">
+                    <option value="Date">Date</option>
+                    <option value="ID écriture">Numéro d’écriture</option>
+                    <option value="Pièce">Référence de pièce</option>
+                    <option value="Compte">Compte</option>
+                    <option value="Journal">Journal</option>
+                </select>
+            </label>
+            <label>Ordre
+                <select id="sort-direction">
+                    <option value="1">Croissant</option>
+                    <option value="-1" selected>Décroissant</option>
+                </select>
+            </label>
+            <label class="inline-option"><input id="group-entries" type="checkbox" checked> Regrouper par écriture</label>
         </div>
         <p id="count" class="muted" role="status"></p>
         {{ pagination("Pagination au-dessus du tableau", "-top") }}
@@ -115,7 +135,9 @@
     ];
     let rows = [];
     let filtered = [];
+    let resultPages = [];
     let entries = new Map();
+    const sortOrder = new Intl.Collator('fr', {numeric: true, sensitivity: 'base'});
     let page = 0;
 
     function cell(tr, value, className = '') {
@@ -184,29 +206,79 @@
         element('entry').showModal();
     }
 
+    function compareField(a, b, field, direction) {
+        const first = a[field];
+        const second = b[field];
+        if (!first || !second) return Number(!first) - Number(!second);
+        return direction * sortOrder.compare(String(first), String(second));
+    }
+
+    function buildPages() {
+        const field = element('sort-field').value;
+        const direction = Number(element('sort-direction').value);
+        const compare = (a, b) => compareField(a, b, field, direction) ||
+            compareField(a, b, 'ID écriture', 1) || compareField(a, b, 'ID ligne', 1);
+        const groupEntries = element('group-entries').checked;
+        const byEntry = new Map();
+        for (const row of filtered) {
+            const id = groupEntries && row['ID écriture'] ? row['ID écriture'] : row;
+            if (!byEntry.has(id)) byEntry.set(id, []);
+            byEntry.get(id).push(row);
+        }
+        const sortedGroups = [...byEntry.values()];
+        for (const lines of sortedGroups) lines.sort(compare);
+        sortedGroups.sort((a, b) => compare(a[0], b[0]));
+
+        resultPages = [];
+        let current = [];
+        let size = 0;
+        for (const lines of sortedGroups) {
+            if (size && size + lines.length > pageSize) {
+                resultPages.push(current);
+                current = [];
+                size = 0;
+            }
+            current.push(lines);
+            size += lines.length;
+        }
+        if (current.length) resultPages.push(current);
+    }
+
+    function renderReference(tr, row, lineCount) {
+        const td = cell(tr, row.Pièce);
+        td.rowSpan = lineCount;
+        const id = row['ID écriture'];
+        if (!id) return;
+        const link = document.createElement('button');
+        link.type = 'button';
+        link.className = 'entry-link';
+        link.textContent = row.Pièce || id;
+        link.addEventListener('click', () => openEntry(row));
+        td.replaceChildren(link);
+        if (row.Pièce) {
+            const number = document.createElement('span');
+            number.className = 'label';
+            number.textContent = 'Écriture ' + id;
+            td.append(number);
+        }
+    }
+
     function renderPage() {
         const body = element('lines');
         body.replaceChildren();
-        const start = page * pageSize;
-        const pages = Math.ceil(filtered.length / pageSize);
-        for (const row of filtered.slice(start, start + pageSize)) {
-            const tr = body.insertRow();
-            groupCell(tr, row, groups[0]);
-            cell(tr, row.Date);
-            groupCell(tr, row, groups[1]);
-            if (row['ID écriture']) {
-                const td = tr.insertCell();
-                const link = document.createElement('button');
-                link.type = 'button';
-                link.className = 'entry-link';
-                link.textContent = row.Pièce || row['ID écriture'];
-                link.addEventListener('click', () => openEntry(row));
-                td.append(link);
-            } else {
-                cell(tr, row.Pièce);
-            }
-            cell(tr, row.Libellé);
-            renderAmounts(tr, row);
+        const pages = resultPages.length;
+        const grouped = element('group-entries').checked;
+        for (const lines of resultPages[page] || []) {
+            lines.forEach((row, index) => {
+                const tr = body.insertRow();
+                if (grouped && index === 0) tr.className = 'entry-start';
+                groupCell(tr, row, groups[0]);
+                cell(tr, row.Date);
+                groupCell(tr, row, groups[1]);
+                if (index === 0) renderReference(tr, row, lines.length);
+                cell(tr, row.Libellé);
+                renderAmounts(tr, row);
+            });
         }
         element('count').textContent = filtered.length
             ? filtered.length.toLocaleString('fr-FR') + ' ligne(s) correspondant aux filtres sur ' + rows.length.toLocaleString('fr-FR')
@@ -225,9 +297,13 @@
         filtered = rows.filter(row => groups.every(group => !group.select.value || groupKey(row, group) === group.select.value) &&
             (!search || ['Libellé', 'Pièce', 'ID écriture'].some(field => String(row[field] ?? '').toLocaleLowerCase('fr').includes(search))));
         page = 0;
+        buildPages();
         renderPage();
     }
 
+    for (const id of ['sort-field', 'sort-direction', 'group-entries']) {
+        element(id).addEventListener('change', applyFilters);
+    }
     for (const group of groups) group.select.addEventListener('change', applyFilters);
     element('search').addEventListener('input', applyFilters);
     for (const button of pageButtons) {
