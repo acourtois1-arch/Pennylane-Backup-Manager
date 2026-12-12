@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Pennylane Backup Manager</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background-color: #0f172a; color: #f1f5f9; margin: 0; padding: 2rem; }
+        .container { max-width: 850px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 1rem; flex-wrap: wrap; gap: 1rem; }
+        h1 { color: #34d399; margin: 0; font-size: 1.5rem; }
+        h2 { margin-top: 0; font-size: 1.15rem; color: #fff; }
+        .subtitle { color: #94a3b8; font-size: 0.875rem; margin: 0.25rem 0 0 0; }
+        .card { background-color: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; padding: 1.5rem; }
+        .btn-primary { background-color: #059669; color: #fff; border: none; padding: 0.65rem 1.25rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer; }
+        .btn-primary:hover { background-color: #10b981; }
+        .btn-primary:disabled, .btn-archive:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-archive { background-color: #0284c7; color: #fff; border: none; padding: 0.58rem 1.1rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+        .btn-archive:hover { background-color: #0ea5e9; }
+        .btn-secondary { background-color: #334155; color: #fff; border: none; padding: 0.55rem 1.1rem; border-radius: 0.5rem; cursor: pointer; font-weight: 500; }
+        .btn-secondary:hover { background-color: #475569; }
+        .btn-outline { background-color: transparent; color: #38bdf8; border: 1px solid #0284c7; padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; font-weight: 500; white-space: nowrap; }
+        .btn-outline:hover { background-color: rgba(2, 132, 199, 0.15); }
+        .btn-danger-sm { background-color: transparent; color: #f87171; border: 1px solid #991b1b; padding: 0.3rem 0.65rem; border-radius: 0.4rem; cursor: pointer; font-size: 0.8rem; }
+        .btn-danger-sm:hover { background-color: rgba(153, 27, 27, 0.3); }
+        label { display: block; font-size: 0.82rem; color: #94a3b8; margin-bottom: 0.35rem; }
+        input[type="text"], input[type="password"], input[type="number"], input[type="time"], select, textarea {
+            width: 100%; box-sizing: border-box; background-color: #0f172a; border: 1px solid #334155;
+            border-radius: 0.5rem; padding: 0.55rem 0.75rem; color: #f8fafc; font-size: 0.875rem;
+        }
+        textarea { font-family: monospace; font-size: 0.78rem; resize: vertical; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.85rem; margin-top: 0.75rem; }
+        .section-divider { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid #334155; }
+        .checkbox-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; font-weight: 500; }
+        .checkbox-group { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-top: 0.85rem; }
+        .badge { display: inline-block; background-color: #064e3b; color: #6ee7b7; font-size: 0.78rem; padding: 0.25rem 0.6rem; border-radius: 0.35rem; margin-left: 0.5rem; }
+        .badge-archive { background-color: #0c4a6e; color: #7dd3fc; font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 0.3rem; margin-right: 0.5rem; }
+        .year-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.85rem; align-items: center; }
+        .year-pill { background-color: #0f172a; border: 1px solid #0284c7; color: #7dd3fc; padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 0.4rem; }
+        .year-pill button { background: none; border: none; color: #f87171; cursor: pointer; font-weight: bold; padding: 0; font-size: 0.9rem; }
+        .progress-wrap { width: 100%; background-color: #334155; border-radius: 999px; height: 10px; margin: 0.75rem 0 1rem 0; overflow: hidden; }
+        .progress-bar { background-color: #10b981; height: 100%; width: 0%; transition: width 0.3s ease; }
+        .logs { background-color: #020617; color: #cbd5e1; font-family: monospace; font-size: 0.8rem; padding: 1rem; border-radius: 0.5rem; height: 160px; overflow-y: auto; line-height: 1.4; }
+        .hidden { display: none; }
+        ul { list-style: none; padding: 0; margin: 0; }
+        li { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 0; border-bottom: 1px solid #334155; font-size: 0.875rem; gap: 1rem; flex-wrap: wrap; }
+        li:last-child { border-bottom: none; }
+        a { color: #34d399; text-decoration: none; font-weight: 500; }
+        a:hover { text-decoration: underline; }
+        .file-actions { display: flex; align-items: center; gap: 0.85rem; }
+        .actions-right { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem; flex-wrap: wrap; }
+        .archive-bar { display: flex; align-items: flex-end; gap: 0.85rem; flex-wrap: wrap; }
+        .token-row { display: flex; gap: 0.75rem; align-items: center; }
+        .alert-box { margin-top: 0.85rem; padding: 0.65rem 0.9rem; border-radius: 0.5rem; font-size: 0.85rem; }
+        .alert-ok { background-color: rgba(6, 78, 59, 0.6); border: 1px solid #059669; color: #6ee7b7; }
+        .alert-err { background-color: rgba(127, 29, 29, 0.6); border: 1px solid #dc2626; color: #fca5a5; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <h1>Pennylane Backup Manager</h1>
+                <p class="subtitle">Extraction API V2, archivage PDF/JSON et transfert SFTP</p>
+            </div>
+            <button id="btn-backup" class="btn-primary" onclick="startBackup(null)">Sauvegarde courante</button>
+        </div>
+
+        <div id="status-box" class="card hidden">
+            <div style="display: flex; justify-content: space-between; font-size: 0.875rem;">
+                <span id="status-msg" style="color: #6ee7b7; font-weight: 500;">Initialisation...</span>
+                <span id="status-pct">0%</span>
+            </div>
+            <div class="progress-wrap">
+                <div id="progress-bar" class="progress-bar"></div>
+            </div>
+            <div id="logs" class="logs"></div>
+        </div>
+
+        <!-- Archivage par exercice fiscal -->
+        <div class="card">
+            <h2>Archivage par année fiscale</h2>
+            <p class="subtitle" style="margin-bottom: 1rem;">Génère une archive dédiée à un exercice clos. Une fois archivée, cette année est automatiquement exclue des sauvegardes courantes et planifiées pour accélérer les traitements.</p>
+            <div class="archive-bar">
+                <div style="min-width: 180px;">
+                    <label for="fiscal_year">Exercice fiscal (Année)</label>
+                    <select id="fiscal_year">
+                        {% for y in years %}
+                            <option value="{{ y }}">{{ y }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button id="btn-archive" class="btn-archive" onclick="startFiscalArchive()">Archiver cet exercice</button>
+            </div>
+
+            {% if config.archived_years %}
+            <div class="year-pills">
+                <span style="font-size: 0.82rem; color: #94a3b8;">Exercices archivés (exclus des sauvegardes planifiées) :</span>
+                {% for ay in config.archived_years %}
+                    <span class="year-pill">
+                        {{ ay }}
+                        <button type="button" title="Réintégrer cet exercice aux sauvegardes" onclick="toggleArchivedYear('{{ ay }}')">&times;</button>
+                    </span>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <h2>Configuration API, Planification & SFTP</h2>
+            <div>
+                <label for="api_token">Token API Pennylane (Lecture seule V2)</label>
+                <div class="token-row">
+                    <input type="password" id="api_token" value="{{ config.api_token }}" placeholder="pl_live_...">
+                    <button type="button" id="btn-test-api" class="btn-outline" onclick="testApi()">Tester l'API</button>
+                </div>
+                <div id="api-test-result" class="alert-box hidden"></div>
+            </div>
+
+            <div class="checkbox-group">
+                <label class="checkbox-row" style="color: #f1f5f9; margin: 0; cursor: pointer;">
+                    <input type="checkbox" id="download_customer_pdfs" {% if config.download_customer_pdfs %}checked{% endif %}>
+                    <span>Inclure les PDF factures clients</span>
+                </label>
+                <label class="checkbox-row" style="color: #f1f5f9; margin: 0; cursor: pointer;">
+                    <input type="checkbox" id="download_supplier_pdfs" {% if config.download_supplier_pdfs %}checked{% endif %}>
+                    <span>Inclure les PDF factures fournisseurs</span>
+                </label>
+            </div>
+
+            <!-- Planification automatique -->
+            <div class="section-divider">
+                <div class="checkbox-row">
+                    <input type="checkbox" id="schedule_enabled" {% if config.schedule_enabled %}checked{% endif %}>
+                    <span>Activer la sauvegarde automatique planifiée</span>
+                    {% if next_run %}
+                        <span id="next-run-badge" class="badge">Prochaine : {{ next_run }}</span>
+                    {% else %}
+                        <span id="next-run-badge" class="badge hidden"></span>
+                    {% endif %}
+                </div>
+                <div class="grid">
+                    <div>
+                        <label for="schedule_freq">Fréquence</label>
+                        <select id="schedule_freq" onchange="toggleDayField()">
+                            <option value="daily" {% if config.schedule_freq == 'daily' %}selected{% endif %}>Tous les jours</option>
+                            <option value="weekly" {% if config.schedule_freq == 'weekly' %}selected{% endif %}>Toutes les semaines</option>
+                            <option value="monthly" {% if config.schedule_freq == 'monthly' %}selected{% endif %}>Tous les mois (le 1er)</option>
+                        </select>
+                    </div>
+                    <div id="day-wrapper">
+                        <label for="schedule_day">Jour de la semaine</label>
+                        <select id="schedule_day">
+                            <option value="mon" {% if config.schedule_day == 'mon' %}selected{% endif %}>Lundi</option>
+                            <option value="tue" {% if config.schedule_day == 'tue' %}selected{% endif %}>Mardi</option>
+                            <option value="wed" {% if config.schedule_day == 'wed' %}selected{% endif %}>Mercredi</option>
+                            <option value="thu" {% if config.schedule_day == 'thu' %}selected{% endif %}>Jeudi</option>
+                            <option value="fri" {% if config.schedule_day == 'fri' %}selected{% endif %}>Vendredi</option>
+                            <option value="sat" {% if config.schedule_day == 'sat' %}selected{% endif %}>Samedi</option>
+                            <option value="sun" {% if config.schedule_day == 'sun' %}selected{% endif %}>Dimanche</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="schedule_time">Heure d'exécution</label>
+                        <input type="time" id="schedule_time" value="{{ config.schedule_time }}">
+                    </div>
+                    <div>
+                        <label for="retention_count">Sauvegardes courantes à conserver</label>
+                        <input type="number" id="retention_count" min="1" max="100" value="{{ config.retention_count }}">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Configuration SFTP -->
+            <div class="section-divider">
+                <div class="checkbox-row">
+                    <input type="checkbox" id="sftp_enabled" {% if config.sftp_enabled %}checked{% endif %}>
+                    <span>Activer l'envoi automatique vers un serveur SFTP</span>
+                </div>
+                <div class="grid">
+                    <div>
+                        <label for="sftp_host">Hôte SFTP</label>
+                        <input type="text" id="sftp_host" value="{{ config.sftp_host }}" placeholder="ex: nas.local">
+                    </div>
+                    <div>
+                        <label for="sftp_port">Port</label>
+                        <input type="number" id="sftp_port" value="{{ config.sftp_port }}" placeholder="22">
+                    </div>
+                    <div>
+                        <label for="sftp_path">Dossier distant</label>
+                        <input type="text" id="sftp_path" value="{{ config.sftp_path }}" placeholder="/backups/pennylane">
+                    </div>
+                    <div>
+                        <label for="sftp_user">Utilisateur SFTP</label>
+                        <input type="text" id="sftp_user" value="{{ config.sftp_user }}">
+                    </div>
+                    <div>
+                        <label for="sftp_auth_type">Méthode d'authentification</label>
+                        <select id="sftp_auth_type" onchange="toggleSftpAuth()">
+                            <option value="password" {% if config.sftp_auth_type == 'password' %}selected{% endif %}>Mot de passe</option>
+                            <option value="key" {% if config.sftp_auth_type == 'key' %}selected{% endif %}>Clé privée SSH</option>
+                        </select>
+                    </div>
+                    <div id="sftp-pass-wrapper">
+                        <label for="sftp_pass">Mot de passe SFTP</label>
+                        <input type="password" id="sftp_pass" value="{{ config.sftp_pass }}">
+                    </div>
+                </div>
+
+                <div id="sftp-key-wrapper" class="hidden" style="margin-top: 0.85rem;">
+                    <div style="margin-bottom: 0.75rem;">
+                        <label for="sftp_key">Clé privée SSH (OpenSSH / PEM - Ed25519, RSA, ECDSA)</label>
+                        <textarea id="sftp_key" rows="4" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;...&#10;-----END OPENSSH PRIVATE KEY-----">{{ config.sftp_key }}</textarea>
+                    </div>
+                    <div style="max-width: 300px;">
+                        <label for="sftp_passphrase">Passphrase de la clé SSH (laisser vide si aucune)</label>
+                        <input type="password" id="sftp_passphrase" value="{{ config.sftp_passphrase }}" placeholder="••••••••">
+                    </div>
+                </div>
+
+                <div id="sftp-test-result" class="alert-box hidden"></div>
+            </div>
+
+            <div class="actions-right">
+                <button type="button" id="btn-test-sftp" class="btn-outline" onclick="testSftp()">Tester la connexion SFTP</button>
+                <button type="button" class="btn-secondary" onclick="saveConfig()">Enregistrer la configuration</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Archives & Sauvegardes locales disponibles</h2>
+            {% if files %}
+                <ul>
+                {% for file in files %}
+                    <li id="row-{{ loop.index }}">
+                        <div>
+                            {% if file.startswith('pennylane_archive_') %}
+                                <span class="badge-archive">Archive fiscale</span>
+                            {% endif %}
+                            <span style="font-family: monospace;">{{ file }}</span>
+                        </div>
+                        <div class="file-actions">
+                            <a href="/download/{{ file }}">Télécharger (.zip)</a>
+                            <button type="button" class="btn-danger-sm" onclick="deleteBackup('{{ file }}', 'row-{{ loop.index }}')">Supprimer</button>
+                        </div>
+                    </li>
+                {% endfor %}
+                </ul>
+            {% else %}
+                <p class="subtitle">Aucune archive générée pour le moment.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <script>
+        function toggleDayField() {
+            const freq = document.getElementById('schedule_freq').value;
+            document.getElementById('day-wrapper').style.display = (freq === 'weekly') ? 'block' : 'none';
+        }
+
+        function toggleSftpAuth() {
+            const authType = document.getElementById('sftp_auth_type').value;
+            document.getElementById('sftp-pass-wrapper').style.display = (authType === 'password') ? 'block' : 'none';
+            document.getElementById('sftp-key-wrapper').style.display = (authType === 'key') ? 'block' : 'none';
+        }
+
+        toggleDayField();
+        toggleSftpAuth();
+
+        function getFormPayload() {
+            return {
+                api_token: document.getElementById('api_token').value,
+                download_customer_pdfs: document.getElementById('download_customer_pdfs').checked,
+                download_supplier_pdfs: document.getElementById('download_supplier_pdfs').checked,
+                schedule_enabled: document.getElementById('schedule_enabled').checked,
+                schedule_freq: document.getElementById('schedule_freq').value,
+                schedule_day: document.getElementById('schedule_day').value,
+                schedule_time: document.getElementById('schedule_time').value,
+                retention_count: parseInt(document.getElementById('retention_count').value) || 10,
+                sftp_enabled: document.getElementById('sftp_enabled').checked,
+                sftp_host: document.getElementById('sftp_host').value,
+                sftp_port: document.getElementById('sftp_port').value || 22,
+                sftp_user: document.getElementById('sftp_user').value,
+                sftp_auth_type: document.getElementById('sftp_auth_type').value,
+                sftp_pass: document.getElementById('sftp_pass').value,
+                sftp_key: document.getElementById('sftp_key').value,
+                sftp_passphrase: document.getElementById('sftp_passphrase').value,
+                sftp_path: document.getElementById('sftp_path').value
+            };
+        }
+
+        async function testApi() {
+            const btn = document.getElementById('btn-test-api');
+            const box = document.getElementById('api-test-result');
+            btn.disabled = true;
+            btn.innerText = 'Test...';
+            box.className = 'alert-box hidden';
+
+            try {
+                const res = await fetch('/test-api', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ api_token: document.getElementById('api_token').value })
+                });
+                const data = await res.json();
+                box.innerText = data.message;
+                box.className = 'alert-box ' + (res.ok ? 'alert-ok' : 'alert-err');
+            } catch (e) {
+                box.innerText = 'Erreur réseau lors du test API.';
+                box.className = 'alert-box alert-err';
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Tester l'API";
+            }
+        }
+
+        async function testSftp() {
+            const btn = document.getElementById('btn-test-sftp');
+            const box = document.getElementById('sftp-test-result');
+            btn.disabled = true;
+            btn.innerText = 'Test en cours...';
+            box.className = 'alert-box hidden';
+
+            try {
+                const res = await fetch('/test-sftp', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(getFormPayload())
+                });
+                const data = await res.json();
+                box.innerText = data.message;
+                box.className = 'alert-box ' + (res.ok ? 'alert-ok' : 'alert-err');
+            } catch (e) {
+                box.innerText = 'Erreur réseau lors du test SFTP.';
+                box.className = 'alert-box alert-err';
+            } finally {
+                btn.disabled = false;
+                btn.innerText = 'Tester la connexion SFTP';
+            }
+        }
+
+        async function toggleArchivedYear(year) {
+            if (!confirm(`Réintégrer l'exercice ${year} dans les futures sauvegardes courantes et planifiées ?`)) return;
+            await fetch('/toggle-archived-year', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ year: year })
+            });
+            location.reload();
+        }
+
+        async function deleteBackup(filename, rowId) {
+            if (!confirm(`Supprimer définitivement l'archive "${filename}" ?`)) return;
+            const res = await fetch('/delete/' + encodeURIComponent(filename), { method: 'POST' });
+            if (res.ok) {
+                document.getElementById(rowId).remove();
+            } else {
+                alert('Impossible de supprimer ce fichier.');
+            }
+        }
+
+        async function saveConfig() {
+            const res = await fetch('/save-config', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(getFormPayload())
+            });
+            const data = await res.json();
+            const badge = document.getElementById('next-run-badge');
+            if (data.next_run) {
+                badge.innerText = 'Prochaine : ' + data.next_run;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+            alert('Configuration enregistrée !');
+        }
+
+        function startFiscalArchive() {
+            const year = document.getElementById('fiscal_year').value;
+            startBackup(year);
+        }
+
+        async function startBackup(fiscalYear) {
+            document.getElementById('status-box').classList.remove('hidden');
+            document.getElementById('btn-backup').disabled = true;
+            document.getElementById('btn-archive').disabled = true;
+
+            const payload = getFormPayload();
+            if (fiscalYear) {
+                payload.fiscal_year = fiscalYear;
+            }
+
+            await fetch('/start-backup', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            pollStatus();
+        }
+
+        function pollStatus() {
+            const interval = setInterval(async () => {
+                const res = await fetch('/status');
+                const data = await res.json();
+                
+                document.getElementById('status-msg').innerText = data.message;
+                document.getElementById('status-pct').innerText = data.progress + '%';
+                document.getElementById('progress-bar').style.width = data.progress + '%';
+                
+                const logsDiv = document.getElementById('logs');
+                logsDiv.innerHTML = data.logs.map(l => `<div>${l}</div>`).join('');
+                logsDiv.scrollTop = logsDiv.scrollHeight;
+
+                if (!data.running) {
+                    clearInterval(interval);
+                    document.getElementById('btn-backup').disabled = false;
+                    document.getElementById('btn-archive').disabled = false;
+                    setTimeout(() => location.reload(), 2000);
+                }
+            }, 1500);
+        }
+    </script>
+</body>
+</html>

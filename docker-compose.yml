@@ -1,0 +1,11 @@
+services:
+  pennylane-backup:
+    build: .
+    container_name: pennylane-backup
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - TZ=Europe/Paris
