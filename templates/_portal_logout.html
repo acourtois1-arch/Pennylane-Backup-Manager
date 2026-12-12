@@ -1,0 +1,6 @@
+{% if portal_enabled %}
+    <form method="post" action="{{ url_for('portal_logout') }}">
+        <input type="hidden" name="csrf" value="{{ portal_csrf() }}">
+        <button type="submit" class="btn-outline">Se déconnecter</button>
+    </form>
+{% endif %}

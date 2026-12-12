@@ -14,11 +14,13 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from backup_exports import TABLE_NAMES, build_general_ledger, write_tabular_exports
+from portal_auth import init_portal
 
 app = Flask(__name__)
 
 DATA_DIR = "data"
 os.makedirs(DATA_DIR, exist_ok=True)
+init_portal(app, DATA_DIR)
 
 CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
 BACKUP_DIR = os.path.join(DATA_DIR, "backups")

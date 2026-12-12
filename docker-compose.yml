@@ -9,3 +9,4 @@ services:
       - ./data:/app/data
     environment:
       - TZ=Europe/Paris
+      - PENNYLANE_AUTH_COOKIE_SECURE=${PENNYLANE_AUTH_COOKIE_SECURE:-0}

@@ -1,0 +1,41 @@
+{% extends "portal_base.html" %}
+{% block title %}Authentification{% endblock %}
+{% block content %}
+    <nav aria-label="Navigation principale">
+        <a href="{{ url_for('index') }}">Sauvegardes</a>
+        <a href="{{ url_for('general_ledger') }}">Grand livre</a>
+        {% include "_portal_logout.html" %}
+    </nav>
+    <h1>Authentification</h1>
+    <p>Portail <strong>{{ "activé" if portal_enabled else "désactivé" }}</strong></p>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <section class="card">
+        <h2>{{ "Modifier les identifiants" if portal_enabled else "Activer le portail" }}</h2>
+        {% if not portal_enabled %}
+            <p class="muted">Créez le compte administrateur pour protéger les sauvegardes, les réglages et le grand livre.</p>
+        {% endif %}
+        <form method="post">
+            <input type="hidden" name="csrf" value="{{ portal_csrf() }}">
+            <input type="hidden" name="action" value="{{ 'update' if portal_enabled else 'enable' }}">
+            {% if portal_enabled %}
+                <label>Mot de passe actuel <input name="current_password" type="password" autocomplete="current-password" maxlength="1024" required></label>
+            {% endif %}
+            <label>Identifiant <input name="username" value="{{ username }}" autocomplete="username" maxlength="100" required></label>
+            <label>Nouveau mot de passe <input name="password" type="password" autocomplete="new-password" maxlength="1024" required></label>
+            <label>Confirmer le mot de passe <input name="confirmation" type="password" autocomplete="new-password" maxlength="1024" required></label>
+            <button type="submit" class="primary">{{ "Enregistrer les identifiants" if portal_enabled else "Activer le portail" }}</button>
+        </form>
+    </section>
+    {% if portal_enabled %}
+        <section class="card">
+            <h2>Désactiver le portail</h2>
+            <p class="muted">Les personnes qui peuvent atteindre cette application pourront de nouveau y accéder sans connexion.</p>
+            <form method="post">
+                <input type="hidden" name="csrf" value="{{ portal_csrf() }}">
+                <input type="hidden" name="action" value="disable">
+                <label>Mot de passe actuel <input name="current_password" type="password" autocomplete="current-password" maxlength="1024" required></label>
+                <button type="submit" class="danger">Désactiver le portail</button>
+            </form>
+        </section>
+    {% endif %}
+{% endblock %}
