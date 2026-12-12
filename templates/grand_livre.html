@@ -46,7 +46,11 @@
 <main>
     <header>
         <h1>Grand livre</h1>
-        <nav aria-label="Navigation principale"><a href="{{ url_for('index') }}">Sauvegardes</a></nav>
+        <nav class="filters" aria-label="Navigation principale">
+            <a href="{{ url_for('index') }}">Sauvegardes</a>
+            <a href="{{ url_for('portal_settings') }}">Authentification</a>
+            {% include "_portal_logout.html" %}
+        </nav>
     </header>
 
     <section class="card" aria-label="Période comptable">
@@ -96,6 +100,7 @@
 </dialog>
 
 <script>
+    {% include "_portal_fetch.html" %}
     const element = id => document.getElementById(id);
     const pageSize = 100;
     const groups = [
@@ -231,7 +236,7 @@
         status.textContent = 'Chargement des écritures depuis Pennylane…';
 
         try {
-            const response = await fetch({{ url_for('general_ledger_data') | tojson }} + '?' + params);
+            const response = await portalFetch({{ url_for('general_ledger_data') | tojson }} + '?' + params);
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Impossible de charger le grand livre.');
 

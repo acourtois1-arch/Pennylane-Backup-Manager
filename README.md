@@ -11,10 +11,13 @@ pennylane-backup/
 ├── requirements.txt
 ├── app.py
 ├── backup_exports.py
+├── portal_auth.py
 ├── .gitignore
 ├── README.md
 └── templates/
-    └── index.html
+    ├── index.html
+    ├── grand_livre.html
+    └── authentification.html
 ```
 
 ## Démarrage rapide
@@ -44,6 +47,16 @@ Ouvrez **Grand livre** dans l'application, choisissez les dates et cliquez sur *
 Le droit `ledger_entries:readonly` est nécessaire. Pour afficher les libellés de comptes et les codes et libellés de journaux, ajoutez `ledger_accounts:readonly` et `journals:readonly`. Si l'un de ces deux droits manque, la consultation indique le droit à vérifier et affiche les références disponibles.
 
 L'option **Inclure le grand livre** dans les sauvegardes ajoute également les colonnes du compte et du journal aux CSV et onglets Excel des lignes d'écritures. Les écritures détaillent leur journal et la liste des comptes mouvementés. Les fichiers JSON bruts restent disponibles.
+
+## Portail d’authentification
+
+Le portail est désactivé à l’installation. Dans **Authentification**, créez le compte administrateur local et cliquez sur **Activer le portail**. Une fois activé, il protège le grand livre, les réglages, les téléchargements et les actions de sauvegarde. Les sauvegardes planifiées continuent de tourner côté serveur.
+
+Le même menu permet de modifier les identifiants ou de désactiver le portail en confirmant le mot de passe actuel. Le compte et l’état du portail sont conservés dans `data/portal.json`. Le mot de passe y est enregistré sous forme de hachage. Les sessions expirent après huit heures et un changement d’identifiants invalide les anciennes sessions.
+
+Si le site est servi uniquement en HTTPS derrière un reverse proxy, vous pouvez définir `PENNYLANE_AUTH_COOKIE_SECURE=1` dans le fichier `.env` de Compose pour forcer le cookie HTTPS. Relancez ensuite le conteneur avec `docker compose up -d`.
+
+En cas d’oubli du mot de passe, arrêtez l’application et renommez `data/portal.json`. Au redémarrage, l’application recrée un état avec le portail désactivé. Depuis un accès local ou un proxy déjà authentifié, créez un nouveau compte dans **Authentification**.
 
 ## Sécurité et persistance
 

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{% endblock %} · Pennylane Backup Manager</title>
+    <style>
+        :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0f172a; color: #f1f5f9; }
+        body { margin: 0; padding: clamp(1rem, 4vw, 2.5rem); }
+        main { max-width: 33rem; margin: auto; }
+        nav { display: flex; flex-wrap: wrap; gap: .85rem; align-items: center; margin-bottom: 1.25rem; }
+        h1 { margin: 0 0 .45rem; color: #6ee7b7; font-size: 1.65rem; }
+        h2 { margin: 0 0 .75rem; font-size: 1.15rem; }
+        p { line-height: 1.5; }
+        a { color: #6ee7b7; }
+        .card { margin-top: 1rem; padding: 1.25rem; border: 1px solid #334155; border-radius: .75rem; background: #1e293b; }
+        form { display: grid; gap: .9rem; }
+        nav form { display: inline; }
+        label { display: grid; gap: .3rem; font-size: .9rem; }
+        input, button { font: inherit; color: inherit; padding: .6rem .75rem; border: 1px solid #64748b; border-radius: .45rem; background: #0f172a; }
+        button { cursor: pointer; justify-self: start; font-weight: 600; }
+        button.primary { background: #047857; border-color: #34d399; }
+        button.danger { color: #fecaca; border-color: #f87171; }
+        :focus-visible { outline: 2px solid #6ee7b7; outline-offset: 3px; }
+        .muted { color: #cbd5e1; }
+        .error { color: #fecaca; }
+    </style>
+</head>
+<body>
+<main>{% block content %}{% endblock %}</main>
+</body>
+</html>

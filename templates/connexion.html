@@ -1,0 +1,15 @@
+{% extends "portal_base.html" %}
+{% block title %}Connexion{% endblock %}
+{% block content %}
+    <section class="card">
+        <h1>Connexion</h1>
+        <p class="muted">Pennylane Backup Manager</p>
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        <form method="post">
+            <input type="hidden" name="csrf" value="{{ portal_csrf() }}">
+            <label>Identifiant <input name="username" autocomplete="username" maxlength="100" required autofocus></label>
+            <label>Mot de passe <input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
+            <button type="submit" class="primary">Se connecter</button>
+        </form>
+    </section>
+{% endblock %}

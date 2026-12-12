@@ -46,7 +46,7 @@
         li:last-child { border-bottom: none; }
         a { color: #34d399; text-decoration: none; font-weight: 500; }
         a:hover { text-decoration: underline; }
-        .file-actions { display: flex; align-items: center; gap: 0.85rem; }
+        .file-actions { display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap; }
         .actions-right { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem; flex-wrap: wrap; }
         .archive-bar { display: flex; align-items: flex-end; gap: 0.85rem; flex-wrap: wrap; }
         .token-row { display: flex; gap: 0.75rem; align-items: center; }
@@ -64,6 +64,8 @@
             </div>
             <nav class="file-actions" aria-label="Navigation principale">
                 <a class="btn-outline" href="{{ url_for('general_ledger') }}">Grand livre</a>
+                <a class="btn-outline" href="{{ url_for('portal_settings') }}">Authentification</a>
+                {% include "_portal_logout.html" %}
                 <button id="btn-backup" class="btn-primary" onclick="startBackup(null)">Sauvegarde courante</button>
             </nav>
         </div>
@@ -101,7 +103,7 @@
                 {% for ay in config.archived_years %}
                     <span class="year-pill">
                         {{ ay }}
-                        <button type="button" title="Réintégrer cet exercice aux sauvegardes" onclick="toggleArchivedYear('{{ ay }}')">&times;</button>
+                        <button type="button" title="Réintégrer cet exercice aux sauvegardes" data-year="{{ ay }}" onclick="toggleArchivedYear(this.dataset.year)">&times;</button>
                     </span>
                 {% endfor %}
             </div>
@@ -262,7 +264,7 @@
                         </div>
                         <div class="file-actions">
                             <a href="/download/{{ file }}">Télécharger (.zip)</a>
-                            <button type="button" class="btn-danger-sm" onclick="deleteBackup('{{ file }}', 'row-{{ loop.index }}')">Supprimer</button>
+                            <button type="button" class="btn-danger-sm" data-file="{{ file }}" data-row="row-{{ loop.index }}" onclick="deleteBackup(this.dataset.file, this.dataset.row)">Supprimer</button>
                         </div>
                     </li>
                 {% endfor %}
@@ -274,6 +276,7 @@
     </div>
 
     <script>
+        {% include "_portal_fetch.html" %}
         function toggleDayField() {
             const freq = document.getElementById('schedule_freq').value;
             document.getElementById('day-wrapper').style.display = (freq === 'weekly') ? 'block' : 'none';
@@ -321,7 +324,7 @@
             box.className = 'alert-box hidden';
 
             try {
-                const res = await fetch('/test-api', {
+                const res = await portalFetch('/test-api', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({ api_token: document.getElementById('api_token').value })
@@ -346,7 +349,7 @@
             box.className = 'alert-box hidden';
 
             try {
-                const res = await fetch('/test-sftp', {
+                const res = await portalFetch('/test-sftp', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify(getFormPayload())
@@ -365,7 +368,7 @@
 
         async function toggleArchivedYear(year) {
             if (!confirm(`Réintégrer l'exercice ${year} dans les futures sauvegardes courantes et planifiées ?`)) return;
-            await fetch('/toggle-archived-year', {
+            await portalFetch('/toggle-archived-year', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ year: year })
@@ -375,7 +378,7 @@
 
         async function deleteBackup(filename, rowId) {
             if (!confirm(`Supprimer définitivement l'archive "${filename}" ?`)) return;
-            const res = await fetch('/delete/' + encodeURIComponent(filename), { method: 'POST' });
+            const res = await portalFetch('/delete/' + encodeURIComponent(filename), { method: 'POST' });
             if (res.ok) {
                 document.getElementById(rowId).remove();
             } else {
@@ -384,7 +387,7 @@
         }
 
         async function saveConfig() {
-            const res = await fetch('/save-config', {
+            const res = await portalFetch('/save-config', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(getFormPayload())
@@ -415,7 +418,7 @@
                 payload.fiscal_year = fiscalYear;
             }
 
-            await fetch('/start-backup', {
+            await portalFetch('/start-backup', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(payload)
@@ -425,7 +428,7 @@
 
         function pollStatus() {
             const interval = setInterval(async () => {
-                const res = await fetch('/status');
+                const res = await portalFetch('/status');
                 const data = await res.json();
                 
                 document.getElementById('status-msg').innerText = data.message;
