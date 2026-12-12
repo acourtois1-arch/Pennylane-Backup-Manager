@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Grand livre · Pennylane Backup Manager</title>
+    <style>
+        :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0f172a; color: #f1f5f9; }
+        body { margin: 0; padding: clamp(1rem, 3vw, 2rem); }
+        main { max-width: 90rem; margin: auto; }
+        header, .filters, .pager { display: flex; align-items: end; gap: .85rem; flex-wrap: wrap; }
+        header { justify-content: space-between; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid #334155; }
+        h1 { margin: 0; color: #34d399; font-size: 1.6rem; }
+        h2 { margin: 0; font-size: 1.15rem; }
+        a { color: #6ee7b7; }
+        .card { margin-top: 1rem; background: #1e293b; border: 1px solid #334155; border-radius: .75rem; padding: 1rem; }
+        label { display: grid; gap: .3rem; font-size: .86rem; color: #cbd5e1; }
+        input, select, button { font: inherit; color: inherit; padding: .5rem .65rem; border: 1px solid #475569; border-radius: .4rem; background: #0f172a; }
+        select { max-width: min(24rem, 75vw); }
+        input[type="search"] { width: 100%; }
+        .search { flex: 1 1 16rem; }
+        button { cursor: pointer; }
+        button:disabled { opacity: .5; cursor: default; }
+        .primary { background: #047857; border-color: #34d399; font-weight: 600; }
+        .muted { color: #cbd5e1; }
+        .error { color: #fca5a5; }
+        .warning { color: #fde68a; }
+        :focus-visible { outline: 2px solid #6ee7b7; outline-offset: 3px; }
+        .scroll { overflow-x: auto; margin: .8rem 0; }
+        table { border-collapse: collapse; width: 100%; min-width: 51rem; font-size: .9rem; }
+        th, td { padding: .65rem .6rem; text-align: left; border-bottom: 1px solid #334155; vertical-align: top; }
+        th { background: #0f172a; color: #cbd5e1; white-space: nowrap; }
+        tbody tr:nth-child(even) { background: #192437; }
+        .amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .code { display: block; font-weight: 650; white-space: nowrap; }
+        .label { display: block; color: #cbd5e1; font-size: .8rem; }
+        .entry-link { display: block; padding: 0; border: 0; background: none; text-align: left; color: #6ee7b7; text-decoration: underline; }
+        .pager { justify-content: flex-end; align-items: center; }
+        dialog { width: min(56rem, 88vw); color: inherit; background: #1e293b; border: 1px solid #475569; border-radius: .75rem; }
+        dialog::backdrop { background: #020617bd; }
+        dialog table { min-width: 35rem; }
+        .dialog-heading { display: flex; gap: 1rem; justify-content: space-between; align-items: center; }
+    </style>
+</head>
+<body>
+<main>
+    <header>
+        <h1>Grand livre</h1>
+        <nav aria-label="Navigation principale"><a href="{{ url_for('index') }}">Sauvegardes</a></nav>
+    </header>
+
+    <section class="card" aria-label="Période comptable">
+        <form id="period" class="filters">
+            <label>Du <input type="date" name="debut" value="{{ start_date }}" required></label>
+            <label>Au <input type="date" name="fin" value="{{ end_date }}" required></label>
+            <button type="submit" class="primary" id="load">Charger depuis Pennylane</button>
+        </form>
+        <p id="status" class="muted" role="status">Choisissez une période pour consulter les écritures.</p>
+        <ul id="warnings" class="warning" hidden></ul>
+    </section>
+
+    <section class="card" id="results" aria-label="Lignes d’écritures" hidden>
+        <div class="filters">
+            <label>Compte <select id="account"><option value="">Tous les comptes</option></select></label>
+            <label>Journal <select id="journal"><option value="">Tous les journaux</option></select></label>
+            <label class="search">Rechercher <input type="search" id="search" placeholder="Libellé, pièce ou numéro d’écriture"></label>
+        </div>
+        <p id="count" class="muted" role="status"></p>
+        <div class="scroll" tabindex="0" role="region" aria-label="Tableau du grand livre">
+            <table>
+                <thead>
+                    <tr><th>Compte</th><th>Date</th><th>Journal</th><th>Pièce / Écriture</th><th>Libellé</th><th class="amount">Débit</th><th class="amount">Crédit</th><th>Devise</th></tr>
+                </thead>
+                <tbody id="lines"></tbody>
+            </table>
+        </div>
+        <div class="pager">
+            <button type="button" id="previous">Précédente</button>
+            <span id="page" class="muted"></span>
+            <button type="button" id="next">Suivante</button>
+        </div>
+    </section>
+</main>
+
+<dialog id="entry" aria-labelledby="entry-title">
+    <div class="dialog-heading">
+        <h2 id="entry-title"></h2>
+        <form method="dialog"><button>Fermer</button></form>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Détail de l’écriture">
+        <table>
+            <thead><tr><th>Compte</th><th>Libellé</th><th class="amount">Débit</th><th class="amount">Crédit</th><th>Devise</th></tr></thead>
+            <tbody id="entry-lines"></tbody>
+        </table>
+    </div>
+</dialog>
+
+<script>
+    const element = id => document.getElementById(id);
+    const pageSize = 100;
+    const groups = [
+        {select: element('account'), id: 'ID compte', code: 'Compte', label: 'Libellé du compte', byCode: true},
+        {select: element('journal'), id: 'ID journal', code: 'Journal', label: 'Libellé du journal'},
+    ];
+    let rows = [];
+    let filtered = [];
+    let entries = new Map();
+    let page = 0;
+
+    function cell(tr, value, className = '') {
+        const td = tr.insertCell();
+        td.className = className;
+        td.textContent = value ?? '—';
+        return td;
+    }
+
+    function groupKey(row, group) {
+        return group.byCode && row[group.code] ? 'compte:' + row[group.code] : (row[group.id] || row[group.code] || '');
+    }
+
+    function groupName(row, group) {
+        return row[group.code] || (row[group.id] ? 'ID ' + row[group.id] : '—');
+    }
+
+    function groupCell(tr, row, group) {
+        const td = tr.insertCell();
+        const code = document.createElement('span');
+        code.className = 'code';
+        code.textContent = groupName(row, group);
+        td.append(code);
+        if (row[group.label]) {
+            const label = document.createElement('span');
+            label.className = 'label';
+            label.textContent = row[group.label];
+            td.append(label);
+        }
+    }
+
+    function prepareFilters() {
+        for (const group of groups) {
+            const options = new Map();
+            for (const row of rows) {
+                const key = groupKey(row, group);
+                if (key) options.set(key, [groupName(row, group), row[group.label]].filter(Boolean).join(' – '));
+            }
+            group.select.length = 1;
+            for (const [key, title] of [...options].sort((a, b) => a[1].localeCompare(b[1], 'fr'))) {
+                group.select.add(new Option(title, key));
+            }
+            group.select.value = '';
+        }
+        element('search').value = '';
+    }
+
+    function renderAmounts(tr, row) {
+        for (const field of ['Débit', 'Crédit']) {
+            cell(tr, row[field] == null ? null : String(row[field]).replace('.', ','), 'amount');
+        }
+        cell(tr, row.Devise);
+    }
+
+    function openEntry(row) {
+        const title = row.Pièce ? row.Pièce + ' · écriture ' + row['ID écriture'] : 'Écriture ' + row['ID écriture'];
+        element('entry-title').textContent = title;
+        const body = element('entry-lines');
+        body.replaceChildren();
+        for (const line of entries.get(row['ID écriture'])) {
+            const tr = body.insertRow();
+            groupCell(tr, line, groups[0]);
+            cell(tr, line.Libellé);
+            renderAmounts(tr, line);
+        }
+        element('entry').showModal();
+    }
+
+    function renderPage() {
+        const body = element('lines');
+        body.replaceChildren();
+        const start = page * pageSize;
+        const pages = Math.ceil(filtered.length / pageSize);
+        for (const row of filtered.slice(start, start + pageSize)) {
+            const tr = body.insertRow();
+            groupCell(tr, row, groups[0]);
+            cell(tr, row.Date);
+            groupCell(tr, row, groups[1]);
+            if (row['ID écriture']) {
+                const td = tr.insertCell();
+                const link = document.createElement('button');
+                link.type = 'button';
+                link.className = 'entry-link';
+                link.textContent = row.Pièce || row['ID écriture'];
+                link.addEventListener('click', () => openEntry(row));
+                td.append(link);
+            } else {
+                cell(tr, row.Pièce);
+            }
+            cell(tr, row.Libellé);
+            renderAmounts(tr, row);
+        }
+        element('count').textContent = filtered.length
+            ? filtered.length.toLocaleString('fr-FR') + ' ligne(s) correspondant aux filtres sur ' + rows.length.toLocaleString('fr-FR')
+            : 'Aucune ligne pour ces filtres.';
+        element('page').textContent = pages ? (page + 1) + ' / ' + pages : '';
+        element('previous').disabled = page === 0;
+        element('next').disabled = page + 1 >= pages;
+    }
+
+    function applyFilters() {
+        const search = element('search').value.trim().toLocaleLowerCase('fr');
+        filtered = rows.filter(row => groups.every(group => !group.select.value || groupKey(row, group) === group.select.value) &&
+            (!search || ['Libellé', 'Pièce', 'ID écriture'].some(field => String(row[field] ?? '').toLocaleLowerCase('fr').includes(search))));
+        page = 0;
+        renderPage();
+    }
+
+    for (const group of groups) group.select.addEventListener('change', applyFilters);
+    element('search').addEventListener('input', applyFilters);
+    element('previous').addEventListener('click', () => { page -= 1; renderPage(); });
+    element('next').addEventListener('click', () => { page += 1; renderPage(); });
+
+    element('period').addEventListener('submit', async event => {
+        event.preventDefault();
+        const status = element('status');
+        const warnings = element('warnings');
+        const loadButton = element('load');
+        const params = new URLSearchParams(new FormData(event.currentTarget));
+        loadButton.disabled = true;
+        element('results').hidden = true;
+        warnings.hidden = true;
+        status.className = 'muted';
+        status.textContent = 'Chargement des écritures depuis Pennylane…';
+
+        try {
+            const response = await fetch({{ url_for('general_ledger_data') | tojson }} + '?' + params);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Impossible de charger le grand livre.');
+
+            rows = data.rows;
+            entries = new Map();
+            for (const row of rows) {
+                const id = row['ID écriture'];
+                if (!id) continue;
+                if (!entries.has(id)) entries.set(id, []);
+                entries.get(id).push(row);
+            }
+            warnings.replaceChildren(...data.warnings.map(message => {
+                const item = document.createElement('li');
+                item.textContent = message;
+                return item;
+            }));
+            warnings.hidden = !data.warnings.length;
+            status.textContent = rows.length ? 'Période chargée.' : 'Aucune écriture pour cette période.';
+            if (rows.length) {
+                prepareFilters();
+                applyFilters();
+                element('results').hidden = false;
+            }
+        } catch (error) {
+            status.className = 'error';
+            status.textContent = error.message || 'Impossible de charger le grand livre.';
+        } finally {
+            loadButton.disabled = false;
+        }
+    });
+</script>
+</body>
+</html>
