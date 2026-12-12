@@ -127,6 +127,25 @@
                 </label>
             </div>
 
+            <div class="section-divider">
+                <h3>Formats de sauvegarde</h3>
+                <p>Les données JSON sont toujours incluses dans l’archive ZIP.</p>
+                <div class="checkbox-group">
+                    <label class="checkbox-row">
+                        <input type="checkbox" id="export_csv" {% if config.export_csv %}checked{% endif %}>
+                        <span>Ajouter des fichiers CSV</span>
+                    </label>
+                    <label class="checkbox-row">
+                        <input type="checkbox" id="export_xlsx" {% if config.export_xlsx %}checked{% endif %}>
+                        <span>Ajouter un classeur Excel (.xlsx)</span>
+                    </label>
+                    <label class="checkbox-row">
+                        <input type="checkbox" id="export_general_ledger" {% if config.export_general_ledger %}checked{% endif %}>
+                        <span>Inclure le grand livre, le plan comptable et les journaux</span>
+                    </label>
+                </div>
+            </div>
+
             <!-- Planification automatique -->
             <div class="section-divider">
                 <div class="checkbox-row">
@@ -271,6 +290,9 @@
                 api_token: document.getElementById('api_token').value,
                 download_customer_pdfs: document.getElementById('download_customer_pdfs').checked,
                 download_supplier_pdfs: document.getElementById('download_supplier_pdfs').checked,
+                export_csv: document.getElementById('export_csv').checked,
+                export_xlsx: document.getElementById('export_xlsx').checked,
+                export_general_ledger: document.getElementById('export_general_ledger').checked,
                 schedule_enabled: document.getElementById('schedule_enabled').checked,
                 schedule_freq: document.getElementById('schedule_freq').value,
                 schedule_day: document.getElementById('schedule_day').value,
@@ -408,14 +430,20 @@
                 document.getElementById('progress-bar').style.width = data.progress + '%';
                 
                 const logsDiv = document.getElementById('logs');
-                logsDiv.innerHTML = data.logs.map(l => `<div>${l}</div>`).join('');
+                logsDiv.replaceChildren(...data.logs.map(message => {
+                    const line = document.createElement('div');
+                    line.textContent = message;
+                    return line;
+                }));
                 logsDiv.scrollTop = logsDiv.scrollHeight;
 
                 if (!data.running) {
                     clearInterval(interval);
                     document.getElementById('btn-backup').disabled = false;
                     document.getElementById('btn-archive').disabled = false;
-                    setTimeout(() => location.reload(), 2000);
+                    if (data.progress === 100) {
+                        setTimeout(() => location.reload(), 2000);
+                    }
                 }
             }, 1500);
         }

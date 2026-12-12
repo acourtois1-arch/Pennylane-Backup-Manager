@@ -1,4 +1,6 @@
 import os
+import re
+import tempfile
 import io
 import json
 import time
@@ -10,6 +12,8 @@ import paramiko
 from flask import Flask, render_template, request, jsonify, send_from_directory
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+
+from backup_exports import TABLE_NAMES, build_general_ledger, write_tabular_exports
 
 app = Flask(__name__)
 
@@ -27,6 +31,8 @@ backup_status = {
     "logs": []
 }
 
+backup_lock = threading.Lock()
+
 scheduler = BackgroundScheduler(timezone="Europe/Paris")
 scheduler.start()
 
@@ -35,6 +41,9 @@ def load_config():
         "api_token": "",
         "download_customer_pdfs": True,
         "download_supplier_pdfs": True,
+        "export_csv": True,
+        "export_xlsx": True,
+        "export_general_ledger": False,
         "archived_years": [],
         "sftp_enabled": False,
         "sftp_host": "",
@@ -85,38 +94,44 @@ def cleanup_old_backups(retention_count):
     except Exception as e:
         log_msg(f"Avertissement rotation archives : {e}")
 
-def fetch_all_paginated(endpoint, headers, extra_params=None):
-    base_url = f"https://app.pennylane.com/api/external/v2/{endpoint}"
+def fetch_all_paginated(endpoint, headers):
+    url = f"https://app.pennylane.com/api/external/v2/{endpoint}"
     items = []
-    cursor = None
-    
+    params = {"limit": 100}
+    seen_cursors = set()
+    retries = 0
+
     while True:
-        params = {"limit": 100}
-        if extra_params:
-            params.update(extra_params)
-        if cursor:
-            params["cursor"] = cursor
-            
-        resp = requests.get(base_url, headers=headers, params=params)
-        time.sleep(0.25)
-        
-        if resp.status_code == 429:
-            log_msg("Pause de sécurité (Rate Limit API)...")
-            time.sleep(5)
+        try:
+            resp = requests.get(url, headers=headers, params=params, timeout=30)
+        except requests.RequestException as exc:
+            raise RuntimeError(f"{endpoint} : erreur réseau Pennylane.") from exc
+
+        if resp.status_code == 429 and retries < 3:
+            retries += 1
+            retry_after = resp.headers.get("Retry-After", "")
+            delay = min(60, max(1, int(retry_after))) if retry_after.isascii() and retry_after.isdigit() else 5
+            log_msg(f"Limite API Pennylane sur {endpoint}, nouvel essai dans {delay} s.")
+            time.sleep(delay)
             continue
-        elif resp.status_code != 200:
-            log_msg(f"Erreur sur {endpoint} (Code {resp.status_code}): {resp.text[:100]}")
-            break
-            
+        if resp.status_code != 200:
+            hint = " Vérifiez les droits en lecture du jeton." if resp.status_code == 403 else ""
+            raise RuntimeError(f"{endpoint} : erreur Pennylane HTTP {resp.status_code}.{hint}")
+
+        retries = 0
         data = resp.json()
-        batch = data.get("items", [])
+        batch = data.get("items") if isinstance(data, dict) else None
+        if not isinstance(batch, list) or not isinstance(data.get("has_more"), bool):
+            raise RuntimeError(f"{endpoint} : réponse de pagination Pennylane inattendue.")
         items.extend(batch)
-        
-        if not data.get("has_more"):
-            break
+        if not data["has_more"]:
+            return items
         cursor = data.get("next_cursor")
-        
-    return items
+        if not isinstance(cursor, str) or not cursor or cursor in seen_cursors:
+            raise RuntimeError(f"{endpoint} : curseur de pagination Pennylane manquant ou répété.")
+        seen_cursors.add(cursor)
+        params["cursor"] = cursor
+        time.sleep(0.25)
 
 def extract_record_year(rec):
     date_keys = ("date", "issue_date", "created_at", "deadline")
@@ -125,20 +140,6 @@ def extract_record_year(rec):
         if isinstance(val, str) and len(val) >= 4 and val[:4].isdigit():
             return val[:4]
     return None
-
-def filter_by_year(records, year_str):
-    """Conserve uniquement les enregistrements appartenant à l'année fiscale demandée."""
-    if not year_str:
-        return records
-    target = str(year_str)
-    return [rec for rec in records if extract_record_year(rec) == target]
-
-def exclude_archived_years(records, archived_years):
-    """Exclut les enregistrements appartenant aux années déjà archivées."""
-    if not archived_years:
-        return records
-    excluded = {str(y) for y in archived_years}
-    return [rec for rec in records if extract_record_year(rec) not in excluded]
 
 def download_file(url, dest_path):
     if not url:
@@ -202,127 +203,129 @@ def upload_sftp(local_file, config):
         transport.close()
 
 def run_backup_task(fiscal_year=None):
-    global backup_status
-    if backup_status["running"]:
+    if not backup_lock.acquire(blocking=False):
         return
-    backup_status["running"] = True
-    backup_status["progress"] = 5
-    backup_status["logs"] = []
-
-    config = load_config()
-    archived_years = [str(y) for y in config.get("archived_years", [])]
-
-    if fiscal_year:
-        log_msg(f"Démarrage de l'archivage fiscal pour l'exercice {fiscal_year}...")
-    else:
-        log_msg("Démarrage de la sauvegarde courante Pennylane...")
-        if archived_years:
-            log_msg(f"Exercices archivés exclus automatiquement : {', '.join(sorted(archived_years))}")
-
-    token = config.get("api_token")
-    if not token:
-        log_msg("Erreur : Token API manquant.")
-        backup_status["running"] = False
-        return
-
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/json"
-    }
-
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    prefix = f"pennylane_archive_{fiscal_year}" if fiscal_year else "pennylane_backup"
-    work_dir = os.path.join(BACKUP_DIR, f"temp_{timestamp}")
-    os.makedirs(work_dir, exist_ok=True)
-
-    dl_cust_pdf = config.get("download_customer_pdfs", True)
-    dl_supp_pdf = config.get("download_supplier_pdfs", True)
-
-    pdf_clients_dir = os.path.join(work_dir, "pdf_factures_clients")
-    pdf_fourn_dir = os.path.join(work_dir, "pdf_factures_fournisseurs")
-    if dl_cust_pdf:
-        os.makedirs(pdf_clients_dir, exist_ok=True)
-    if dl_supp_pdf:
-        os.makedirs(pdf_fourn_dir, exist_ok=True)
-
-    dated_endpoints = {"customer_invoices", "supplier_invoices", "transactions", "ledger_entry_lines"}
-
-    endpoints = [
-        ("customer_invoices", "Factures clients", 15),
-        ("supplier_invoices", "Factures fournisseurs", 30),
-        ("transactions", "Transactions bancaires", 45),
-        ("ledger_entry_lines", "Écritures comptables", 60),
-        ("customers", "Base clients", 70),
-        ("suppliers", "Base fournisseurs", 75),
-        ("products", "Catalogue produits", 80),
-    ]
-
-    extracted_data = {}
-
+    backup_status.update(running=True, progress=5, logs=[])
     try:
-        for ep, label, prog in endpoints:
-            backup_status["progress"] = prog
-            log_msg(f"Extraction : {label}...")
-            records = fetch_all_paginated(ep, headers)
-            if ep in dated_endpoints:
-                if fiscal_year:
-                    records = filter_by_year(records, fiscal_year)
-                elif archived_years:
-                    records = exclude_archived_years(records, archived_years)
-            extracted_data[ep] = records
-            with open(os.path.join(work_dir, f"{ep}.json"), "w", encoding="utf-8") as f:
-                json.dump(records, f, ensure_ascii=False, indent=2)
-            log_msg(f"-> {len(records)} enregistrements conservés pour {label}.")
+        config = load_config()
+        token = config["api_token"]
+        if not token:
+            raise RuntimeError("Token API manquant.")
 
-        backup_status["progress"] = 85
-        if dl_cust_pdf:
-            log_msg("Téléchargement des justificatifs PDF clients...")
-            for inv in extracted_data.get("customer_invoices", []):
-                file_url = inv.get("public_file_url") or inv.get("file_url")
-                inv_num = str(inv.get("invoice_number") or inv.get("id")).replace("/", "-")
-                if file_url:
-                    download_file(file_url, os.path.join(pdf_clients_dir, f"{inv_num}.pdf"))
+        archived_years = [str(y) for y in config["archived_years"]]
+        headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+        timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        prefix = f"pennylane_archive_{fiscal_year}" if fiscal_year else "pennylane_backup"
+
+        if fiscal_year:
+            log_msg(f"Démarrage de l'archivage pour l'année {fiscal_year}...")
         else:
-            log_msg("Téléchargement des PDF clients ignoré.")
+            log_msg("Démarrage de la sauvegarde courante Pennylane...")
+            if archived_years:
+                log_msg(f"Années archivées exclues : {', '.join(sorted(archived_years))}")
 
-        backup_status["progress"] = 90
-        if dl_supp_pdf:
-            log_msg("Téléchargement des justificatifs PDF fournisseurs...")
-            for inv in extracted_data.get("supplier_invoices", []):
-                file_url = inv.get("public_file_url") or inv.get("file_url")
-                inv_num = str(inv.get("invoice_number") or inv.get("id")).replace("/", "-")
-                if file_url:
-                    download_file(file_url, os.path.join(pdf_fourn_dir, f"{inv_num}.pdf"))
-        else:
-            log_msg("Téléchargement des PDF fournisseurs ignoré.")
+        with tempfile.TemporaryDirectory(dir=BACKUP_DIR, prefix="temp_") as temp_dir:
+            work_dir = os.path.join(temp_dir, "files")
+            os.makedirs(work_dir)
+            datasets = collect_backup_data(config, headers, fiscal_year, archived_years)
+            for endpoint, records in datasets.items():
+                with open(os.path.join(work_dir, f"{endpoint}.json"), "w", encoding="utf-8") as stream:
+                    json.dump(records, stream, ensure_ascii=False, indent=2)
 
-        backup_status["progress"] = 95
-        log_msg("Compression de l'archive ZIP...")
-        zip_base = os.path.join(BACKUP_DIR, f"{prefix}_{timestamp}")
-        zip_path = shutil.make_archive(zip_base, "zip", work_dir)
-        shutil.rmtree(work_dir)
+            backup_status["progress"] = 82
+            if config["export_csv"] or config["export_xlsx"]:
+                log_msg("Génération des exports CSV et Excel sélectionnés...")
+                write_tabular_exports(work_dir, datasets, config["export_csv"], config["export_xlsx"])
 
-        if config.get("sftp_enabled") and config.get("sftp_host"):
+            for endpoint, directory, enabled, progress in (
+                ("customer_invoices", "pdf_factures_clients", config["download_customer_pdfs"], 85),
+                ("supplier_invoices", "pdf_factures_fournisseurs", config["download_supplier_pdfs"], 90),
+            ):
+                if not enabled:
+                    continue
+                backup_status["progress"] = progress
+                log_msg(f"Téléchargement des PDF : {TABLE_NAMES[endpoint]}...")
+                pdf_dir = os.path.join(work_dir, directory)
+                os.makedirs(pdf_dir)
+                for invoice in datasets[endpoint]:
+                    file_url = invoice.get("public_file_url") or invoice.get("file_url")
+                    number = str(invoice.get("invoice_number") or invoice.get("id")).replace("/", "-")
+                    if file_url:
+                        download_file(file_url, os.path.join(pdf_dir, f"{number}.pdf"))
+
+            backup_status["progress"] = 95
+            log_msg("Compression de l'archive ZIP...")
+            temporary_zip = shutil.make_archive(os.path.join(temp_dir, "backup"), "zip", work_dir)
+            zip_path = os.path.join(BACKUP_DIR, f"{prefix}_{timestamp}.zip")
+            os.replace(temporary_zip, zip_path)
+
+        if config["sftp_enabled"] and config["sftp_host"]:
             upload_sftp(zip_path, config)
 
         if fiscal_year:
-            # Marquer l'exercice comme archivé pour l'exclure des futures sauvegardes planifiées
             latest_cfg = load_config()
-            years_set = set(str(y) for y in latest_cfg.get("archived_years", []))
+            years_set = set(str(y) for y in latest_cfg["archived_years"])
             years_set.add(str(fiscal_year))
             latest_cfg["archived_years"] = sorted(years_set)
             save_config(latest_cfg)
-            log_msg(f"Exercice {fiscal_year} verrouillé et exclu des futures sauvegardes planifiées.")
+            log_msg(f"Année {fiscal_year} exclue des futures sauvegardes courantes.")
         else:
-            cleanup_old_backups(config.get("retention_count", 10))
+            cleanup_old_backups(config["retention_count"])
 
         backup_status["progress"] = 100
         log_msg(f"Opération terminée avec succès : {os.path.basename(zip_path)}")
-
-    except Exception as e:
-        log_msg(f"Erreur critique : {str(e)}")
+    except Exception as exc:
+        log_msg(f"Erreur critique : {exc}")
     finally:
         backup_status["running"] = False
+        backup_lock.release()
+
+
+def collect_backup_data(config, headers, fiscal_year, archived_years):
+    dated_endpoints = (
+        "customer_invoices", "supplier_invoices", "transactions", "ledger_entry_lines",
+    )
+    endpoints = [*dated_endpoints, "customers", "suppliers", "products"]
+    if config["export_general_ledger"]:
+        endpoints.extend(("ledger_entries", "ledger_accounts", "journals"))
+
+    datasets = {}
+    for position, endpoint in enumerate(endpoints):
+        backup_status["progress"] = 10 + 70 * position // len(endpoints)
+        log_msg(f"Extraction : {TABLE_NAMES[endpoint]}...")
+        datasets[endpoint] = fetch_all_paginated(endpoint, headers)
+
+    if config["export_general_ledger"]:
+        datasets["grand_livre"] = build_general_ledger(
+            datasets["ledger_entry_lines"], datasets["ledger_entries"],
+            datasets["ledger_accounts"], datasets["journals"],
+        )
+        # Les lignes sans date propre peuvent reprendre celle de l'écriture parente.
+        ledger_dates = {row["ID ligne"]: row["Date"] for row in datasets["grand_livre"]}
+        dated_endpoints += ("ledger_entries", "grand_livre")
+    else:
+        ledger_dates = {}
+
+    excluded = set(archived_years)
+    for endpoint in dated_endpoints:
+        if not fiscal_year and not excluded:
+            continue
+        selected = []
+        for record in datasets[endpoint]:
+            if endpoint == "grand_livre":
+                year = (record["Date"] or "")[:4]
+            elif endpoint == "ledger_entry_lines":
+                year = (record.get("date") or ledger_dates.get(record.get("id")) or "")[:4]
+            else:
+                year = extract_record_year(record)
+            include = year == fiscal_year if fiscal_year else year not in excluded
+            if include:
+                selected.append(record)
+        datasets[endpoint] = selected
+
+    for endpoint, records in datasets.items():
+        log_msg(f"{TABLE_NAMES[endpoint]} : {len(records)} enregistrements conservés.")
+    return datasets
 
 def apply_schedule(config):
     if scheduler.get_job("auto_backup"):
@@ -445,6 +448,10 @@ def start_backup():
         return jsonify({"status": "already_running"}), 400
     payload = request.json if request.is_json else {}
     fiscal_year = payload.pop("fiscal_year", None) if isinstance(payload, dict) else None
+    if fiscal_year is not None:
+        fiscal_year = str(fiscal_year)
+        if not re.fullmatch(r"[0-9]{4}", fiscal_year):
+            return jsonify({"status": "error", "message": "Année d’archivage invalide."}), 400
     if payload:
         save_config(payload)
         apply_schedule(payload)
