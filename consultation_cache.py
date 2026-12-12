@@ -16,7 +16,7 @@ class Snapshot:
 
 
 class ConsultationCache:
-    def __init__(self, *, ttl=300, max_bytes=32 * 1024 * 1024, max_entries=32):
+    def __init__(self, *, ttl=15 * 60, max_bytes=32 * 1024 * 1024, max_entries=32):
         self.ttl = ttl
         self.max_bytes = max_bytes
         self.max_entries = max_entries

@@ -58,7 +58,7 @@ Dans **Sauvegardes → Formats de sauvegarde**, cochez **Inclure les FEC génér
 
 ### Cache des consultations
 
-Les résultats du grand livre et des vues comptables sont conservés en mémoire du serveur pendant cinq minutes, par jeton et par période lorsque la vue dépend de dates. Les filtres, tris et changements de page dans le grand livre restent locaux au navigateur. Cliquez sur **Actualiser depuis Pennylane** pour interroger l’API immédiatement. Ce cache est vidé au redémarrage et n’est pas utilisé pour les sauvegardes.
+Les résultats du grand livre et des vues comptables sont conservés en mémoire du serveur pendant quinze minutes, par jeton et par période lorsque la vue dépend de dates. Les filtres, tris et changements de page dans le grand livre restent locaux au navigateur. Cliquez sur **Actualiser depuis Pennylane** pour interroger l’API immédiatement. Ce cache est vidé au redémarrage et n’est pas utilisé pour les sauvegardes.
 
 ## Portail d’authentification
 
