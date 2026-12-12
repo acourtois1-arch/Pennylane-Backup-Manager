@@ -56,6 +56,10 @@ Ajoutez les droits `trial_balance:readonly` et `fiscal_years:readonly` pour acc�
 
 Dans **Sauvegardes → Formats de sauvegarde**, cochez **Inclure les FEC générés par Pennylane** avec les droits `exports:fec` et `fiscal_years:readonly`. L’application demande à Pennylane de préparer un fichier par exercice (ou portion d’exercice qui correspond aux dates sauvegardées) et l’ajoute tel quel au ZIP sous `fec/`. Pour une sauvegarde courante, les périodes déjà archivées sont exclues et l’exercice en cours est arrêté à la date du jour. Une période partielle produit un export partiel. Si un FEC demandé ne peut pas être récupéré, le journal affiche l’erreur et aucune nouvelle archive n’est publiée.
 
+### Cache des consultations
+
+Les résultats du grand livre et des vues comptables sont conservés en mémoire du serveur pendant cinq minutes, par jeton et par période lorsque la vue dépend de dates. Les filtres, tris et changements de page dans le grand livre restent locaux au navigateur. Cliquez sur **Actualiser depuis Pennylane** pour interroger l’API immédiatement. Ce cache est vidé au redémarrage et n’est pas utilisé pour les sauvegardes.
+
 ## Portail d’authentification
 
 Le portail est désactivé à l’installation. Dans **Authentification**, créez le compte administrateur local et cliquez sur **Activer le portail**. Une fois activé, il protège le grand livre, les réglages, les téléchargements et les actions de sauvegarde. Les sauvegardes planifiées continuent de tourner côté serveur.

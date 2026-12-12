@@ -25,9 +25,13 @@
                 <label>Au <input type="date" name="fin" value="{{ end_date }}" required></label>
                 <label class="check"><input type="checkbox" name="auxiliaire" value="1"> Comptes auxiliaires</label>
                 <button class="primary" type="submit">Charger la balance</button>
+                <button id="refresh-report" type="submit" name="actualiser" value="1">Actualiser depuis Pennylane</button>
             </form>
         {% else %}
-            <label>Rechercher <input type="search" id="report-search"></label>
+            <div class="filters">
+                <label>Rechercher <input type="search" id="report-search"></label>
+                <button id="refresh-report" type="button">Actualiser depuis Pennylane</button>
+            </div>
         {% endif %}
         <p id="report-status" class="muted" role="status"></p>
         <div class="scroll" tabindex="0" role="region" aria-label="Données comptables" id="report-results" hidden>
@@ -39,6 +43,7 @@
     </section>
 <script>
     {% include "_portal_fetch.html" %}
+    {% include "_consultation.html" %}
     {% include "_account_sort.html" %}
     const view = {{ view | tojson }};
     const endpoint = {{ url_for('accounting_data', report=view) | tojson }};
@@ -60,6 +65,8 @@
     let rows = [];
     let period = defaultPeriod;
     let includeAuxiliary = false;
+    let source = '';
+    let busy = false;
 
     function link(parent, text, base, query) {
         const a = document.createElement('a');
@@ -101,22 +108,31 @@
             }
         }
         results.hidden = shown.length === 0;
-        status.textContent = shown.length ? shown.length.toLocaleString('fr-FR') + ' résultat(s)' : 'Aucun résultat.';
+        status.className = 'muted';
+        status.textContent = (shown.length ? shown.length.toLocaleString('fr-FR') + ' résultat(s)' : 'Aucun résultat') +
+            (source ? ' · ' + source : '');
     }
 
     async function load(params) {
+        if (busy) return;
+        busy = true;
         status.className = 'muted';
-        status.textContent = 'Chargement depuis Pennylane…';
-        results.hidden = true;
-        const button = document.querySelector('#balance-form button');
-        if (button) button.disabled = true;
+        status.textContent = params.actualiser ? 'Actualisation depuis Pennylane…' : 'Chargement…';
+        if (view === 'balance' && (period.debut !== params.debut || period.fin !== params.fin ||
+            includeAuxiliary !== (params.auxiliaire === '1'))) {
+            results.hidden = true;
+        }
+        const controls = document.querySelectorAll('#balance-form button, #refresh-report');
+        for (const control of controls) control.disabled = true;
         try {
             const response = await portalFetch(endpoint + '?' + new URLSearchParams(params));
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || data.message);
             period = {debut: params.debut, fin: params.fin};
             includeAuxiliary = params.auxiliaire === '1';
+            source = consultationSource(response);
             rows = data.rows;
+            if (view === 'balance') keepConsultationPeriod(period.debut, period.fin);
             if (view === 'journaux') {
                 rows.sort((a, b) => collator.compare(a.code, b.code));
             } else if (view !== 'exercices') {
@@ -124,11 +140,11 @@
             }
             render();
         } catch (error) {
-            rows = [];
             status.className = 'error';
             status.textContent = error.message || 'Impossible de charger cette vue.';
         } finally {
-            if (button) button.disabled = false;
+            busy = false;
+            for (const control of controls) control.disabled = false;
         }
     }
 
@@ -140,11 +156,16 @@
         if (amount) th.className = 'money';
         header.append(th);
     }
-    search?.addEventListener('input', render);
+    search?.addEventListener('input', () => { if (!busy && source) render(); });
     document.getElementById('balance-form')?.addEventListener('submit', event => {
         event.preventDefault();
-        load(Object.fromEntries(new FormData(event.currentTarget)));
+        load(Object.fromEntries(new FormData(event.currentTarget, event.submitter)));
     });
-    if (view !== 'balance') load(defaultPeriod);
+    if (view !== 'balance') {
+        document.getElementById('refresh-report').addEventListener('click', () => {
+            load({...defaultPeriod, actualiser: '1'});
+        });
+        load(defaultPeriod);
+    }
 </script>
 {% endblock %}

@@ -7,6 +7,7 @@ import shutil
 import threading
 from datetime import date, datetime
 from decimal import InvalidOperation
+from hashlib import sha256
 import requests
 import paramiko
 from flask import Flask, render_template, request, jsonify, send_from_directory
@@ -15,6 +16,7 @@ from apscheduler.triggers.cron import CronTrigger
 
 from accounting import archive_period, balance_rows, display_period, download_fec, fec_periods, fiscal_periods
 from backup_exports import TABLE_NAMES, build_general_ledger, write_tabular_exports
+from consultation_cache import ConsultationCache
 from portal_auth import init_portal
 
 app = Flask(__name__)
@@ -35,6 +37,7 @@ backup_status = {
 }
 
 backup_lock = threading.Lock()
+consultation_cache = ConsultationCache()
 
 scheduler = BackgroundScheduler(timezone="Europe/Paris")
 scheduler.start()
@@ -460,30 +463,49 @@ def general_ledger_data():
         return {"error": "Enregistrez le jeton API dans Sauvegardes."}, 400, response_headers
 
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    try:
+        return cached_consultation(
+            token, ("grand-livre", start_date, end_date),
+            lambda: load_ledger(headers, start_date, end_date),
+        )
+    except RuntimeError as exc:
+        return {"error": str(exc)}, 502, response_headers
+
+
+def cached_consultation(token, key, load):
+    fingerprint = sha256(token.encode()).digest()
+    snapshot, hit = consultation_cache.get(
+        (fingerprint, *key), lambda: app.json.dumps(load()).encode("utf-8"),
+        refresh=request.args.get("actualiser") == "1",
+    )
+    return app.response_class(snapshot.body, mimetype="application/json", headers={
+        "Cache-Control": "no-store",
+        "X-Pennylane-Cache": "HIT" if hit else "MISS",
+        "X-Pennylane-Fetched-At": snapshot.fetched_at,
+    })
+
+
+def load_ledger(headers, start_date, end_date):
     filters = [
         {"field": "date", "operator": "gteq", "value": start_date.isoformat()},
         {"field": "date", "operator": "lteq", "value": end_date.isoformat()},
     ]
+    lines = fetch_all_paginated("ledger_entry_lines", headers, filters=filters)
+    if not lines:
+        return {"rows": [], "warnings": []}
+    entries = fetch_all_paginated("ledger_entries", headers, filters=filters)
     warnings = []
-    try:
-        lines = fetch_all_paginated("ledger_entry_lines", headers, filters=filters)
-        if not lines:
-            return {"rows": [], "warnings": []}, 200, response_headers
-        entries = fetch_all_paginated("ledger_entries", headers, filters=filters)
-        catalogs = {}
-        for endpoint in ("ledger_accounts", "journals"):
-            try:
-                catalogs[endpoint] = fetch_all_paginated(endpoint, headers)
-            except PennylaneRequestError as exc:
-                if exc.status_code != 403:
-                    raise
-                catalogs[endpoint] = []
-                warnings.append(str(exc))
-        rows = build_general_ledger(lines, entries, catalogs["ledger_accounts"], catalogs["journals"])
-    except RuntimeError as exc:
-        return {"error": str(exc)}, 502, response_headers
-
-    return {"rows": browser_ledger_rows(rows, lines), "warnings": warnings}, 200, response_headers
+    catalogs = {}
+    for endpoint in ("ledger_accounts", "journals"):
+        try:
+            catalogs[endpoint] = fetch_all_paginated(endpoint, headers)
+        except PennylaneRequestError as exc:
+            if exc.status_code != 403:
+                raise
+            catalogs[endpoint] = []
+            warnings.append(str(exc))
+    rows = build_general_ledger(lines, entries, catalogs["ledger_accounts"], catalogs["journals"])
+    return {"rows": browser_ledger_rows(rows, lines), "warnings": warnings}
 
 
 def request_period():
@@ -551,16 +573,22 @@ def accounting_data(report):
             "is_auxiliary": "true" if request.args.get("auxiliaire") == "1" else "false",
         }
     try:
-        rows = fetch_all_paginated(endpoint, headers, extra_params=params)
-        if report == "balance":
-            rows = balance_rows(rows)
-        elif report == "exercices":
-            rows = fiscal_periods(rows)
-        else:
-            rows = [{**row, "id": str(row["id"])} for row in rows]
+        return cached_consultation(
+            token, (report, *params.items()), lambda: load_accounting_report(report, endpoint, headers, params),
+        )
     except (RuntimeError, InvalidOperation, KeyError) as exc:
         return {"error": str(exc) if isinstance(exc, RuntimeError) else "Données comptables Pennylane inattendues."}, 502, response_headers
-    return {"rows": rows}, 200, response_headers
+
+
+def load_accounting_report(report, endpoint, headers, params):
+    rows = fetch_all_paginated(endpoint, headers, extra_params=params)
+    if report == "balance":
+        rows = balance_rows(rows)
+    elif report == "exercices":
+        rows = fiscal_periods(rows)
+    else:
+        rows = [{**row, "id": str(row["id"])} for row in rows]
+    return {"rows": rows}
 
 
 @app.get("/api/grand-livre/lettrage/<int:line_id>")
@@ -571,12 +599,14 @@ def ledger_lettering(line_id):
         return {"error": "Enregistrez le jeton API dans Sauvegardes."}, 400, response_headers
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
     endpoint = f"ledger_entry_lines/{line_id}/lettered_ledger_entry_lines"
-    try:
+    def load_lettering():
         lines = fetch_all_paginated(endpoint, headers)
-        rows = browser_ledger_rows(build_general_ledger(lines, [], [], []), lines)
+        return {"rows": browser_ledger_rows(build_general_ledger(lines, [], [], []), lines)}
+
+    try:
+        return cached_consultation(token, ("lettrage", line_id), load_lettering)
     except RuntimeError as exc:
         return {"error": str(exc)}, 502, response_headers
-    return {"rows": rows}, 200, response_headers
 
 
 @app.route("/save-config", methods=["POST"])

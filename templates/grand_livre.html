@@ -63,7 +63,8 @@
         <form id="period" class="filters">
             <label>Du <input type="date" name="debut" value="{{ start_date }}" required></label>
             <label>Au <input type="date" name="fin" value="{{ end_date }}" required></label>
-            <button type="submit" class="primary" id="load">Charger depuis Pennylane</button>
+            <button type="submit" class="primary" id="load">Charger les écritures</button>
+            <button type="submit" id="refresh" name="actualiser" value="1">Actualiser depuis Pennylane</button>
         </form>
         <p id="status" class="muted" role="status">Choisissez une période pour consulter les écritures.</p>
         <ul id="warnings" class="warning" hidden></ul>
@@ -133,6 +134,7 @@
 
 <script>
     {% include "_portal_fetch.html" %}
+    {% include "_consultation.html" %}
     {% include "_account_sort.html" %}
     const element = id => document.getElementById(id);
     const pageSize = 100;
@@ -144,6 +146,7 @@
     const initialJournal = {{ journal | tojson }};
     const letteringEndpoint = {{ url_for('ledger_lettering', line_id=0) | tojson }};
     let letteringRequest = 0;
+    let loadedPeriod = '';
     const groups = [
         {select: element('account'), id: 'ID compte', code: 'Compte', label: 'Libellé du compte', byCode: true},
         {select: element('journal'), id: 'ID journal', code: 'Journal', label: 'Libellé du journal'},
@@ -384,7 +387,7 @@
         }
     }
 
-    function applyFilters() {
+    function applyFilters(continueOnPage = false) {
         const search = element('search').value.trim().toLocaleLowerCase('fr');
         const account = groups[0].select.value;
         const journal = groups[1].select.value;
@@ -396,8 +399,8 @@
             (!journal || groupKey(row, groups[1]) === journal) &&
             (!category || row.Analytique.some(item => item.id === category)) &&
             (!search || ['Libellé', 'Pièce', 'ID écriture'].some(field => String(row[field] ?? '').toLocaleLowerCase('fr').includes(search))));
-        page = 0;
         buildPages();
+        page = continueOnPage === true ? Math.min(page, Math.max(0, resultPages.length - 1)) : 0;
         renderPage();
     }
 
@@ -419,18 +422,31 @@
         const status = element('status');
         const warnings = element('warnings');
         const loadButton = element('load');
+        const refreshButton = element('refresh');
+        if (loadButton.disabled) return;
         const params = new URLSearchParams(new FormData(event.currentTarget));
+        const queryPeriod = params.toString();
+        const samePeriod = queryPeriod === loadedPeriod;
+        if (event.submitter === refreshButton) params.set('actualiser', '1');
         loadButton.disabled = true;
-        element('results').hidden = true;
-        warnings.hidden = true;
+        refreshButton.disabled = true;
+        if (!samePeriod) {
+            element('results').hidden = true;
+            warnings.hidden = true;
+        }
         status.className = 'muted';
-        status.textContent = 'Chargement des écritures depuis Pennylane…';
+        status.textContent = event.submitter === refreshButton
+            ? 'Actualisation depuis Pennylane…' : 'Chargement des écritures…';
 
         try {
             const response = await portalFetch({{ url_for('general_ledger_data') | tojson }} + '?' + params);
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Impossible de charger le grand livre.');
 
+            const filterIds = ['account', 'journal', 'category', 'search'];
+            const savedFilters = samePeriod ? filterIds.map(id => [id, element(id).value]) : [];
+            loadedPeriod = queryPeriod;
+            keepConsultationPeriod(params.get('debut'), params.get('fin'));
             rows = data.rows;
             entries = new Map();
             for (const row of rows) {
@@ -445,17 +461,25 @@
                 return item;
             }));
             warnings.hidden = !data.warnings.length;
-            status.textContent = rows.length ? 'Période chargée.' : 'Aucune écriture pour cette période.';
+            status.textContent = (rows.length ? 'Période chargée' : 'Aucune écriture pour cette période') +
+                ' · ' + consultationSource(response);
+            element('results').hidden = !rows.length;
             if (rows.length) {
                 prepareFilters();
-                applyFilters();
-                element('results').hidden = false;
+                for (const [id, value] of savedFilters) {
+                    const control = element(id);
+                    if (control.tagName !== 'SELECT' || [...control.options].some(option => option.value === value)) {
+                        control.value = value;
+                    }
+                }
+                applyFilters(samePeriod);
             }
         } catch (error) {
             status.className = 'error';
             status.textContent = error.message || 'Impossible de charger le grand livre.';
         } finally {
             loadButton.disabled = false;
+            refreshButton.disabled = false;
         }
     });
     if (new URLSearchParams(location.search).has('debut')) element('period').requestSubmit();
