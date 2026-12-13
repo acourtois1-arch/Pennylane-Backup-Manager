@@ -1,6 +1,0 @@
-networks:
-  default:
-    enable_ipv6: true
-    ipam:
-      config:
-        - subnet: ${PENNYLANE_DOCKER_IPV6_SUBNET:-fd86:4c2b:1739:a911::/64}
