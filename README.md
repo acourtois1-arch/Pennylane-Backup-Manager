@@ -83,6 +83,17 @@ docker compose up -d
 
 Les réglages et sauvegardes sont conservés dans le dossier `./data`. Côté application, un nom DNS avec uniquement un enregistrement AAAA ou une adresse IPv6 brute sans crochets dans **Hôte SFTP** force l’utilisation d’IPv6. Renseignez le port dans son champ séparé, puis cliquez sur **Tester la connexion SFTP**.
 
+### Docker ne trouve aucun pool IPv6
+
+Si Docker affiche `could not find an available, non-overlapping IPv6 address pool`, utilisez le fichier `docker-compose.ipv6.yml`. Il active IPv6 avec un préfixe local explicite. Indiquez les deux fichiers dans vos commandes Compose pour ce déploiement.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.ipv6.yml down
+docker compose -f docker-compose.yml -f docker-compose.ipv6.yml up -d
+```
+
+Avec Compose v1, utilisez `docker-compose` à la place de `docker compose`. Si le préfixe par défaut est déjà utilisé par un autre réseau, choisissez un autre préfixe ULA `/64` via `PENNYLANE_DOCKER_IPV6_SUBNET` dans le fichier `.env`. Le serveur Docker doit disposer d’une route IPv6 fonctionnelle pour joindre le serveur SFTP.
+
 ## Sécurité et persistance
 
 * Toutes vos configurations (`config.json`) et vos archives (`.zip`) sont stockées localement dans le dossier `./data`, ignoré par Git.
