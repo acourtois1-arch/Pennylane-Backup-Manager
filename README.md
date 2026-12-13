@@ -128,3 +128,7 @@ Si la route par défaut de l’hôte est apprise via des annonces du routeur (`p
 
 * Toutes vos configurations (`config.json`) et vos archives (`.zip`) sont stockées localement dans le dossier `./data`, ignoré par Git.
 * Veillez à restreindre l'accès au port `5000` à votre réseau local (LAN/VPN) ou derrière un reverse-proxy authentifié.
+
+## Licence
+
+Ce projet est distribué sous [licence MIT](LICENSE).
