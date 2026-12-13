@@ -94,6 +94,30 @@ docker compose -f docker-compose.yml -f docker-compose.ipv6.yml up -d
 
 Avec Compose v1, utilisez `docker-compose` à la place de `docker compose`. Si le préfixe par défaut est déjà utilisé par un autre réseau, choisissez un autre préfixe ULA `/64` via `PENNYLANE_DOCKER_IPV6_SUBNET` dans le fichier `.env`. Le serveur Docker doit disposer d’une route IPv6 fonctionnelle pour joindre le serveur SFTP.
 
+### Sortie IPv6 sur Docker Engine 20.10
+
+Un sous-réseau local (`fd…`) permet d’attribuer des adresses IPv6 aux conteneurs. Pour joindre un serveur SFTP sur Internet, le réseau bridge doit aussi acheminer ces paquets vers l’extérieur. Le cas constaté sur Docker Engine 20.10.24 était le suivant : la création du réseau réussissait avec un préfixe explicite, le port SFTP répondait en IPv6 depuis l’hôte et le même test expirait depuis le conteneur.
+
+Pour reproduire ce diagnostic, remplacez l’adresse et le port ci-dessous puis exécutez le même test sur l’hôte et dans le conteneur :
+
+```bash
+SFTP_IPV6='2001:db8::1234' # Exemple à remplacer
+SFTP_PORT=22
+
+ip -6 route get "$SFTP_IPV6"
+TEST='import socket, sys
+with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as conn:
+    conn.settimeout(5)
+    conn.connect((sys.argv[1], int(sys.argv[2])))
+    print("TCP IPv6 OK", conn.getpeername())'
+python3 -c "$TEST" "$SFTP_IPV6" "$SFTP_PORT"
+docker compose exec -T pennylane-backup python -c "$TEST" "$SFTP_IPV6" "$SFTP_PORT"
+```
+
+Sous Docker Engine 20.10, la gestion des règles `ip6tables` par Docker requiert les options `"experimental": true` et `"ip6tables": true` dans la configuration du démon. Cette piste est documentée pour une reprise ultérieure. Sur l’installation testée, les options expérimentales n’ont pas été activées et le transfert SFTP de l’application est resté en IPv4. Docker Engine 27 a rendu `ip6tables` non expérimental et l’a activé par défaut pour les bridges Linux. [Notes de version Docker Engine 27](https://docs.docker.com/engine/release-notes/27/)
+
+Si la route par défaut de l’hôte est apprise via des annonces du routeur (`proto ra`), vérifiez la configuration de l’interface de sortie avant d’activer le transfert IPv6. Sur Linux, `net.ipv6.conf.<interface>.accept_ra=2` permet de continuer à accepter ces annonces lorsque le transfert est actif. Après une reconfiguration, vérifiez la route de l’hôte, les règles de NAT IPv6 du bridge et le test TCP depuis le conteneur. [Documentation réseau du noyau Linux](https://www.kernel.org/doc/html/latest/networking/ip-sysctl.html)
+
 ## Sécurité et persistance
 
 * Toutes vos configurations (`config.json`) et vos archives (`.zip`) sont stockées localement dans le dossier `./data`, ignoré par Git.
