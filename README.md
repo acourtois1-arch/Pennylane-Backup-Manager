@@ -70,6 +70,19 @@ Si le site est servi uniquement en HTTPS derrière un reverse proxy, vous pouvez
 
 En cas d’oubli du mot de passe, arrêtez l’application et renommez `data/portal.json`. Au redémarrage, l’application recrée un état avec le portail désactivé. Depuis un accès local ou un proxy déjà authentifié, créez un nouveau compte dans **Authentification**.
 
+## SFTP en IPv6
+
+Si le serveur Docker dispose d’une sortie IPv6, ajoutez `PENNYLANE_DOCKER_IPV6=true` dans le fichier `.env`, à côté de `docker-compose.yml`. Cette option active IPv6 sur le réseau de l’application tout en conservant IPv4. Sa valeur par défaut est `false`.
+
+Pour recréer le réseau d’une installation existante, lancez depuis le dossier du projet :
+
+```bash
+docker compose down
+docker compose up -d
+```
+
+Les réglages et sauvegardes sont conservés dans le dossier `./data`. Côté application, un nom DNS avec uniquement un enregistrement AAAA ou une adresse IPv6 brute sans crochets dans **Hôte SFTP** force l’utilisation d’IPv6. Renseignez le port dans son champ séparé, puis cliquez sur **Tester la connexion SFTP**.
+
 ## Sécurité et persistance
 
 * Toutes vos configurations (`config.json`) et vos archives (`.zip`) sont stockées localement dans le dossier `./data`, ignoré par Git.
