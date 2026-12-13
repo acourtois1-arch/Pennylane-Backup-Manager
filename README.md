@@ -72,7 +72,7 @@ En cas d’oubli du mot de passe, arrêtez l’application et renommez `data/por
 
 ## SFTP en IPv6
 
-Si le serveur Docker dispose d’une sortie IPv6, ajoutez `PENNYLANE_DOCKER_IPV6=true` dans le fichier `.env`, à côté de `docker-compose.yml`. Cette option active IPv6 sur le réseau de l’application tout en conservant IPv4. Sa valeur par défaut est `false`.
+Si le serveur Docker dispose d’une sortie IPv6, ajoutez `PENNYLANE_DOCKER_IPV6=true` dans le fichier `.env`, à côté de `docker-compose.yml`. Cette option active IPv6 sur le réseau `default`, utilisé par le service `pennylane-backup`, tout en conservant IPv4. Sa valeur par défaut est `false`. Avec Docker Engine 27 ou ultérieur et les pools par défaut, Docker attribue automatiquement un préfixe IPv6.
 
 Pour recréer le réseau d’une installation existante, lancez depuis le dossier du projet :
 
@@ -85,14 +85,18 @@ Les réglages et sauvegardes sont conservés dans le dossier `./data`. Côté ap
 
 ### Docker ne trouve aucun pool IPv6
 
-Si Docker affiche `could not find an available, non-overlapping IPv6 address pool`, utilisez le fichier `docker-compose.ipv6.yml`. Il active IPv6 avec un préfixe local explicite. Indiquez les deux fichiers dans vos commandes Compose pour ce déploiement.
+Si Docker affiche `could not find an available, non-overlapping IPv6 address pool`, remplacez le bloc `networks` de `docker-compose.yml` par celui-ci pour attribuer un préfixe local explicite :
 
-```bash
-docker compose -f docker-compose.yml -f docker-compose.ipv6.yml down
-docker compose -f docker-compose.yml -f docker-compose.ipv6.yml up -d
+```yaml
+networks:
+  default:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: fd86:4c2b:1739:a911::/64
 ```
 
-Avec Compose v1, utilisez `docker-compose` à la place de `docker compose`. Si le préfixe par défaut est déjà utilisé par un autre réseau, choisissez un autre préfixe ULA `/64` via `PENNYLANE_DOCKER_IPV6_SUBNET` dans le fichier `.env`. Le serveur Docker doit disposer d’une route IPv6 fonctionnelle pour joindre le serveur SFTP.
+Choisissez un autre préfixe ULA `/64` si celui de l’exemple est déjà utilisé. Relancez les commandes ci-dessus après ce changement. Avec Compose v1, utilisez `docker-compose` à la place de `docker compose`.
 
 ### Sortie IPv6 sur Docker Engine 20.10
 
