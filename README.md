@@ -72,7 +72,7 @@ En cas d’oubli du mot de passe, arrêtez l’application et renommez `data/por
 
 ## SFTP en IPv6
 
-Si le serveur Docker dispose d’une sortie IPv6, ajoutez `PENNYLANE_DOCKER_IPV6=true` dans le fichier `.env`, à côté de `docker-compose.yml`. Cette option active IPv6 sur le réseau `default`, utilisé par le service `pennylane-backup`, tout en conservant IPv4. Sa valeur par défaut est `false`. Avec Docker Engine 27 ou ultérieur et les pools par défaut, Docker attribue automatiquement un préfixe IPv6.
+IPv4 et IPv6 sont activés par défaut sur le réseau `default` utilisé par `pennylane-backup`. Pour une installation en IPv4 uniquement, remplacez `enable_ipv6: true` par `enable_ipv6: false` dans `docker-compose.yml`. Avec Docker Engine 27 ou ultérieur et les pools par défaut, Docker attribue automatiquement un préfixe IPv6. L’hôte doit disposer d’une sortie IPv6 pour joindre Pennylane ou un serveur SFTP en IPv6.
 
 Pour recréer le réseau d’une installation existante, lancez depuis le dossier du projet :
 
@@ -82,6 +82,8 @@ docker compose up -d
 ```
 
 Les réglages et sauvegardes sont conservés dans le dossier `./data`. Côté application, un nom DNS avec uniquement un enregistrement AAAA ou une adresse IPv6 brute sans crochets dans **Hôte SFTP** force l’utilisation d’IPv6. Renseignez le port dans son champ séparé, puis cliquez sur **Tester la connexion SFTP**.
+
+Les requêtes HTTPS vers Pennylane utilisent le DNS et les familles d’adresses disponibles dans le conteneur. En IPv6 uniquement, les hôtes qui servent les PDF et les FEC doivent aussi être accessibles depuis le conteneur.
 
 ### Docker ne trouve aucun pool IPv6
 

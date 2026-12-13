@@ -13,4 +13,4 @@ services:
 
 networks:
   default:
-    enable_ipv6: ${PENNYLANE_DOCKER_IPV6:-false}
+    enable_ipv6: true
