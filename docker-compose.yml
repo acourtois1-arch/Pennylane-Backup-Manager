@@ -10,7 +10,11 @@ services:
     environment:
       - TZ=Europe/Paris
       - PENNYLANE_AUTH_COOKIE_SECURE=${PENNYLANE_AUTH_COOKIE_SECURE:-0}
-
+      
 networks:
-  default:
-    enable_ipv6: ${PENNYLANE_DOCKER_IPV6:-false}
+  ipv6_net:
+    driver: bridge
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: fd00:db8:1::/64
